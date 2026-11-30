@@ -1,0 +1,95 @@
+# AI Cyber Threat Intelligence Correlation and Automated Investigation Agent
+
+A local n8n workflow that validates an indicator, enriches it with VirusTotal, calculates deterministic severity, and asks Google Gemini for a structured investigation report. It returns sanitized JSON on success or failure.
+
+## Current verified state
+
+- The published n8n workflow is active: ID `GM0ALrohVXA9C7ZV`.
+- Production webhook path: `POST /webhook/threat-intel`.
+- The exported workflow has 16 nodes and 14 connection sources; all connection targets resolve.
+- VirusTotal enrichment and severity calculation have succeeded in live executions. See `cti_final_enrichment_tests_2026-12-01.json` for real counts.
+- Gemini has returned HTTP 429 rate/quota errors and HTTP 503 temporary-unavailability errors. No Gemini report was verified from the available response bodies. Do not treat the workflow as fully operational until a successful response body is inspected.
+- `node --test test_cti_workflow_local.js`: 31 passed, 0 failed. These are offline tests, not provider tests.
+
+The current Gemini primary is `gemini-3.8-flash`; fallback is `gemini-3.6-flash`. Both use the existing Gemini Header Auth credential reference. The primary is configured for one attempt; a 429 stops without retry or fallback, while temporary 5xx/network errors can take one fallback after a five-second wait. Do not add API keys to this repository or the workflow JSON.
+
+## Architecture
+
+1. Webhook receives `indicator`.
+2. Validation classifies URL, public IP, domain, or supported file hash. Invalid indicators and private, reserved, or local destinations are rejected.
+3. VirusTotal API v3 is queried once.
+4. Detection counts and metadata are extracted; deterministic severity and score are calculated.
+5. A prompt based on those facts is sent to Gemini. The primary makes one request and stops immediately on HTTP 429 to avoid spending additional quota. For temporary 5xx/network timeouts it may make one delayed fallback request to a separate model.
+6. Gemini output must parse as structured JSON before the final report is assembled. Gemini failure returns an error and may include partial VirusTotal statistics and severity; no mock AI report is generated.
+
+## Technologies and data
+
+- n8n workflow automation and JavaScript Code nodes
+- VirusTotal API v3
+- Google Gemini Developer API using `generateContent`
+- Node.js built-in test runner
+
+This project has no evidenced custom training dataset, model-training pipeline, or model-accuracy result. Gemini is a hosted pretrained model; VirusTotal supplies external reputation data at request time.
+
+## Setup
+
+1. Install and start n8n locally. The current project was verified with n8n 2.49.8; import/export behavior can vary by version.
+2. In n8n, import `cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.json` as a new workflow or use the active export only for review. Do not import over a different workflow unintentionally.
+3. Configure credentials in n8n, never in JSON:
+   - VirusTotal: Header Auth, header name `x-apikey`, your own VirusTotal API key.
+   - Gemini: Header Auth, header name `x-goog-api-key`, your own Gemini API key.
+4. In the imported workflow, select/map those credentials on the VirusTotal and both Gemini HTTP Request nodes. Exported credential IDs belong to the originating n8n instance and may not resolve on another instance.
+5. Review the node connections, save, and activate only after credential mapping and local validation.
+
+See [TEAM_SETUP.md](TEAM_SETUP.md) for teammate-specific instructions and safe sharing guidance.
+
+## Run locally
+
+Production endpoint when n8n runs on the same computer:
+
+```sh
+curl -sS -X POST http://localhost:5678/webhook/threat-intel \
+  -H 'Content-Type: application/json' \
+  -d '{"indicator":"1.1.1.1"}'
+```
+
+Example validation check:
+
+```sh
+curl -i -X POST http://localhost:5678/webhook/threat-intel \
+  -H 'Content-Type: application/json' \
+  -d '{"indicator":"not-an-indicator"}'
+```
+
+Run offline regression tests from the project directory:
+
+```sh
+node --test test_cti_workflow_local.js
+```
+
+## Live results and limitations
+
+- Invalid URL `javascript:alert(1)`: HTTP 400 `INVALID_INDICATOR`.
+- Private IP `10.0.0.1`: HTTP 400 `BLOCKED_PRIVATE_OR_RESERVED_DESTINATION`.
+- Live VirusTotal examples and severity are in `cti_final_enrichment_tests_2026-12-01.json`.
+- A saved `1.1.1.1` probe records HTTP 200 and a success/report object, and n8n execution 76 reached `Assemble Final Report` and `Respond: Success (200)`. The body was not retained, so the Gemini prose, counts, severity, confidence, and non-placeholder content for that specific 200 response cannot be verified.
+- Later live attempts returned Gemini 429/503 and no report. The latest saved 429 evidence includes `1.1.1.1` VirusTotal counts and MEDIUM severity score 5.
+
+The exact 429 sub-limit is not in the sanitized saved error. Check the correct project in [AI Studio Rate Limits](https://aistudio.google.com/rate-limit?timeRange=last-28-days), [Usage](https://aistudio.google.com/usage), and [Billing](https://aistudio.google.com/billing). Inspect RPM, TPM, RPD, project tier, spend limits, and any billing/prepay status. Avoid repeated webhook calls until quota availability is confirmed: an execution uses one primary request and only uses one fallback for temporary 5xx/network failures.
+
+## Evidence and workflow files
+
+- `cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json`: published active export for reference.
+- `cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.json`: inactive deployment copy.
+- `cti_final_enrichment_tests_2026-12-01.json`: sanitized live VirusTotal and Gemini outcomes.
+- `cti_final_validation_tests_2026-12-01.json`: live validation outcomes.
+- `cti_latest_success_response_evidence_2026-12-01.json`: latest sanitized `1.1.1.1` result.
+- `cti_partial_results_probe_2026-12-01.json`: metadata for the earlier HTTP 200 probe; response body not saved.
+- `cti_offline_regression_2026-12-01.log`: offline test totals.
+- `CTI_PROJECT_FINAL_REPORT.md`: detailed report and academic screenshot checklist.
+
+Local backup exports and intermediate diagnostic snapshots are retained on the originating computer and excluded from Git. They can contain internal workflow structure and credential references, so share them only when needed.
+
+## Security
+
+Never commit API keys, n8n credentials, `.env` files, SQLite databases, or raw execution dumps. Do not expose a local n8n server directly to the public internet. Use a private VPN or authenticated SSH tunnel for remote access, with TLS and strong n8n authentication where applicable.

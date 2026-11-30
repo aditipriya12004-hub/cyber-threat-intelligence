@@ -4,10 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const workflowPath = path.join(__dirname, 'cyber_threat_intelligence_workflow_COMPLETE.json');
-const sourcePath = '/Users/aditi/Downloads/AI Cyber Threat Intelligence Correlation and Automated Investigation Agent (3).json';
-const workflow = JSON.parse(fs.readFileSync(workflowPath, 'utf8'));
-const source = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
+const workflowPath = path.join(__dirname, 'cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.json');
+const sourcePath = path.join(__dirname, 'cyber_threat_intelligence_workflow_COMPLETE.json');
+const parseWorkflow = file => { const parsed=JSON.parse(fs.readFileSync(file,'utf8')); return Array.isArray(parsed)?parsed[0]:parsed; };
+const workflow = parseWorkflow(workflowPath);
+const source = parseWorkflow(sourcePath);
 const node = name => { const found=workflow.nodes.find(n=>n.name===name); assert.ok(found,`missing node: ${name}`); return found; };
 const code = name => node(name).parameters.jsCode;
 function execute(name, json, lookup={}) {
@@ -56,10 +57,11 @@ test('all graph connections resolve; error and success webhooks are connected',(
  assert.ok(workflow.connections['Assemble Final Report'].main[0][0].node==='Respond: Success (200)');
  assert.equal(workflow.nodes.find(n=>n.name==='Respond: Error (400)').parameters.options.responseCode,'={{ $json.httpStatus || 500 }}');
 });
-test('retry graph is bounded and does not route back to VirusTotal',()=>{
+test('Gemini quota failures do not trigger repeated requests; transient failures use one delayed fallback',()=>{
  const primary=node('Gemini AI: Generate Investigation Report'), fallback=node('Gemini AI: Fallback Investigation Report');
- assert.equal(primary.retryOnFail,true);assert.equal(primary.maxTries,2);assert.equal(primary.waitBetweenTries,5000);
+ assert.equal(primary.retryOnFail,false);assert.equal(primary.maxTries,1);
  assert.equal(fallback.retryOnFail,false);assert.equal(fallback.maxTries,1);
+ assert.equal(node('Wait Before Gemini Fallback').parameters.amount,5);assert.equal(node('Wait Before Gemini Fallback').parameters.unit,'seconds');
  assert.equal(workflow.connections['Gemini AI: Generate Investigation Report'].main[1][0].node,'Classify Gemini Primary Failure');
  assert.equal(workflow.connections['Gemini AI: Fallback Investigation Report'].main[1][0].node,'Normalize Gemini Fallback Error');
  assert.equal(workflow.connections['Wait Before Gemini Fallback'].main[0][0].node,'Gemini AI: Fallback Investigation Report');
@@ -73,10 +75,11 @@ test('Gemini primary and fallback use the same prompt and credential',()=>{
  assert.equal(primary.credentials.httpHeaderAuth.id,source.nodes.find(n=>n.name===primary.name).credentials.httpHeaderAuth.id);
  assert.match(fallback.parameters.url,/models\/gemini-3\.6-flash:generateContent$/);
 });
-test('Gemini failure classifier retries temporary 429/503/5xx/network, not auth or permanent 4xx',()=>{
+test('Gemini failure classifier stops on 429, falls back for temporary 5xx/network, and stops on auth/permanent 4xx',()=>{
  const classify=workflow.nodes.find(n=>n.name==='Classify Gemini Primary Failure').parameters.jsCode;
  const run=(status,message='',code='')=>new Function('$input','console',classify)({first:()=>({json:{statusCode:status,error:{message,code}}})},{log:()=>{}})[0].json.geminiRetryable;
- for(const status of [429,500,502,503,504]) assert.equal(run(status),true,String(status));
+ assert.equal(run(429),false,'429 must not trigger quota-consuming retry/fallback');
+ for(const status of [500,502,503,504]) assert.equal(run(status),true,String(status));
  assert.equal(run(0,'socket hang up','ECONNRESET'),true);
  for(const status of [400,401,403,404]) assert.equal(run(status),false,String(status));
 });
@@ -86,9 +89,10 @@ test('VirusTotal rate limit/server and credential failures map to safe HTTP erro
  const server=errorResponse({service:'VirusTotal',nodeName:'VirusTotal API v3: Query Indicator',status:502}); assert.equal(server.httpStatus,503);
  const auth=errorResponse({service:'VirusTotal',nodeName:'VirusTotal API v3: Query Indicator',status:401,message:'WrongCredentialsError: secret-like text'}); assert.equal(auth.httpStatus,502);assert.equal(auth.error.code,'VIRUSTOTAL_INVALID_CREDENTIAL');assert.doesNotMatch(JSON.stringify(auth),/secret-like/);
 });
-test('Gemini 503 is temporary 503; invalid credential is upstream 502',()=>{
+test('Gemini 429 is preserved, 503 is temporary, and invalid credentials are not retried',()=>{
+ const rate=errorResponse({indicator:'x',service:'Gemini',nodeName:'Gemini AI: Generate Investigation Report',status:429});assert.equal(rate.httpStatus,429);assert.equal(rate.error.code,'GEMINI_RATE_LIMITED');
  const temp=errorResponse({indicator:'x',service:'Gemini',nodeName:'Gemini AI: Fallback Investigation Report',status:503});assert.equal(temp.httpStatus,503);assert.equal(temp.error.code,'GEMINI_UNAVAILABLE');
- const auth=errorResponse({service:'Gemini',nodeName:'Gemini AI: Generate Investigation Report',status:401,message:'WrongCredentialsError'});assert.equal(auth.httpStatus,502);assert.equal(auth.error.code,'GEMINI_UPSTREAM_ERROR');
+ const auth=errorResponse({service:'Gemini',nodeName:'Gemini AI: Generate Investigation Report',status:401,message:'WrongCredentialsError'});assert.equal(auth.httpStatus,502);assert.equal(auth.error.code,'GEMINI_AUTHENTICATION_FAILED');
 });
 test('Gemini report assembly requires valid JSON fields and emits complete report',()=>{
  const payload={indicator:'1.1.1.1',indicatorType:'ip_address',vtLink:'https://www.virustotal.com/gui/ip-address/1.1.1.1',stats:{malicious:1,suspicious:2,harmless:50,undetected:10,timeout:0,total:63,detectionRatio:'1/63'},meta:{country:'AU'},severity:'MEDIUM',severityScore:5,severityExplanation:'fixture',severityColor:'#FFCC00',detectedBy:['Vendor: Bad']};

@@ -1,8 +1,10 @@
-# Gemini timeout repair — n8n UI paste guide
+# Gemini timeout and quota handling repair — n8n UI reference
 
-The final patch applies bounded retry/timeout classification and distinct Gemini rate-limit, authentication, and service-unavailable responses. Post-enrichment errors carry sanitized VirusTotal statistics/severity, never a fabricated AI report. No credentials are included.
+Current reviewed settings: the existing Gemini primary makes one request and does not retry HTTP 429; the classifier returns the error path for 429. Temporary 5xx/network failures can use one fallback request after five seconds. The fallback has no retry. Both models retain the existing Gemini credential reference; no credential values are included.
 
-## Classify Gemini Primary Failure
+The deployable change is in `cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.json`. The live workflow remains on the original ID. Confirm quota availability in AI Studio before testing live.
+
+## Classify Gemini Primary Failure Code node
 
 ```javascript
 // Classify the exhausted primary Gemini request; never forward raw upstream text.
@@ -12,7 +14,8 @@ const code=String(err?.code||data.code||'');
 const timeoutSignal=/ECONNABORTED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|timeout|timed out|deadline exceeded/i.test(code+' '+message);
 const rawStatus=data.statusCode??data.httpStatus??data.status??err?.statusCode??err?.httpStatus??err?.status??err?.response?.status??0;
 const match=message.match(/\b(?:HTTP|status(?:\s+code)?)\s*[:=]?\s*([1-5]\d\d)\b/i); const candidate=timeoutSignal?0:(Number(rawStatus)||Number(match?.[1])||0); const status=Number.isInteger(candidate)&&candidate>=400&&candidate<=599?candidate:0;
-const transient=status===429||(status>=500&&status<=599)||/ECONNABORTED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|timeout|timed out|deadline exceeded|temporarily unavailable|UNAVAILABLE|high demand/i.test(code+' '+message);
+// HTTP 429 can represent a project quota limit; do not retry or call the fallback for it.
+const transient=(status>=500&&status<=599)||/ECONNABORTED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|timeout|timed out|deadline exceeded|temporarily unavailable|UNAVAILABLE|high demand/i.test(code+' '+message);
 const auth=status===401||status===403||/WrongCredentialsError|API key|PERMISSION_DENIED|UNAUTHENTICATED/i.test(code+' '+message);
 const isTransient=transient&&!auth;
 const context=data.stats?data:(()=>{try{return $('Build Gemini AI Prompt').first().json;}catch{return {};}})();const partialResults=context?.stats?{indicator_type:context.indicatorType,detection_statistics:{malicious:context.stats.malicious,suspicious:context.stats.suspicious,harmless:context.stats.harmless,undetected:context.stats.undetected,timeout:context.stats.timeout,total:context.stats.total,detection_ratio:context.stats.detectionRatio},severity:{level:context.severity,score:context.severityScore,explanation:context.severityExplanation}}:undefined;
@@ -20,7 +23,7 @@ console.log('[CTI] Gemini primary failure classified',{upstreamStatus:status||nu
 const output={service:'Gemini',node:'Gemini AI: Generate Investigation Report',geminiRetryable:isTransient,upstreamStatus:status||null,error:{code:isTransient?'GEMINI_TEMPORARY_FAILURE':'GEMINI_UPSTREAM_FAILURE',message:status?'Gemini request failed with HTTP '+status+'.':'Gemini request failed.',statusCode:status||undefined}};if(partialResults)output.partial_results=partialResults;return [{json:output}];
 ```
 
-## Normalize Gemini Fallback Error
+## Normalize Gemini Fallback Error Code node
 
 ```javascript
 const item=$input.first()||{}; const data=item.json&&typeof item.json==='object'?item.json:{}; const err=data.error;
@@ -33,7 +36,7 @@ console.log('[CTI] Gemini fallback failed',{upstreamStatus:status||null,temporar
 const output={service:'Gemini',node:'Gemini AI: Fallback Investigation Report',error:{code:transient?'GEMINI_UNAVAILABLE':'GEMINI_UPSTREAM_FAILURE',message:transient?'Gemini remained unavailable after the primary retries and fallback attempt.':(status?'Gemini request failed with HTTP '+status+'.':'Gemini fallback request failed.'),statusCode:status||undefined},statusCode:status||undefined};if(partialResults)output.partial_results=partialResults;return [{json:output}];
 ```
 
-## Error Handler
+## Error Handler Code node
 
 ```javascript
 // Return sanitized structured errors; raw provider text and credential values are never returned.

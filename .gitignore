@@ -12,3 +12,17 @@ secrets/
 workflow_full_dump_*.txt
 workflow_backup_*.json
 workflow_backup_*.json
+
+# Per-instance n8n snapshots and intermediate deployment candidates (retain locally, do not publish)
+cyber_threat_intelligence_workflow_LIVE_BACKUP_*.json
+cyber_threat_intelligence_workflow_LIVE_PUBLISHED_BACKUP_*.json
+cyber_threat_intelligence_workflow_GEMINI_REPAIRED_INACTIVE_*.json
+cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_INACTIVE.json
+cyber_threat_intelligence_workflow_GEMINI_429_SAFE_INACTIVE.json
+cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_REPAIRED_INACTIVE.json
+cyber_threat_intelligence_workflow_POST_*INACTIVE*.json
+cyber_threat_intelligence_workflow_LIVE_TIMEOUT_REPAIRED_*.json
+
+# Incomplete/local-only diagnostics; sanitized curated summaries are tracked separately
+cti_diagnostic_live_tests_incomplete_local_*.json
+cti_success_report_evidence_*.json
