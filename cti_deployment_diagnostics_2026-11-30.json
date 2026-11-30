@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-11-30",
+  "workflowId": "GM0ALrohVXA9C7ZV",
+  "workflowFile": "cyber_threat_intelligence_workflow_COMPLETE.json",
+  "localN8nRoot": "HTTP 200",
+  "authenticatedWorkflowRead": "HTTP 401",
+  "freshLiveBackupCreated": false,
+  "workflowImportedOrUpdated": false,
+  "workflowActivatedOrPublished": false,
+  "workflowRun": false,
+  "liveProviderTests": "NOT RUN",
+  "offlineFixtureTests": { "passed": 31, "failed": 0, "command": "node --test test_cti_workflow_local.js" },
+  "secretsPrinted": false,
+  "databaseOrCredentialsModified": false
+}

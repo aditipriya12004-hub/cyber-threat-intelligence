@@ -1,0 +1,230 @@
+{
+  "name": "AI Cyber Threat Intelligence Correlation and Automated Investigation Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "threat-intel",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "cbd72119-42b1-4f23-9aa5-d15295272647",
+      "name": "Webhook: Receive Indicator",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [1840, 1008],
+      "webhookId": "1019ef9d-33f9-4bf8-a698-22c0d05972df"
+    },
+    {
+      "parameters": {
+        "jsCode": "// STEP 1 — Validate & Classify Indicator\n// Accepts: IPv4, IPv6, domain, MD5, SHA-1, SHA-256\n\nconst body = $input.first().json?.body || $input.first().json;\nconst raw  = (body?.indicator || body?.ioc || body?.value || '').toString().trim();\n\nif (!raw) {\n  throw new Error('Missing required field: \"indicator\". Provide an IP, domain, or file hash.');\n}\n\nconst patterns = {\n  ipv4:   /^(25[0-5]|2[0-4]\\d|[01]?\\d\\d?)\\.(25[0-5]|2[0-4]\\d|[01]?\\d\\d?)\\.(25[0-5]|2[0-4]\\d|[01]?\\d\\d?)\\.(25[0-5]|2[0-4]\\d|[01]?\\d\\d?)$/,\n  ipv6:   /^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$/,\n  domain: /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,}$/,\n  md5:    /^[a-fA-F0-9]{32}$/,\n  sha1:   /^[a-fA-F0-9]{40}$/,\n  sha256: /^[a-fA-F0-9]{64}$/\n};\n\nlet indicatorType, vtEndpoint;\n\nif (patterns.ipv4.test(raw)) {\n  indicatorType = 'ip_address';\n  vtEndpoint    = 'https://www.virustotal.com/api/v3/ip_addresses/' + raw;\n} else if (patterns.ipv6.test(raw)) {\n  indicatorType = 'ip_address_v6';\n  vtEndpoint    = 'https://www.virustotal.com/api/v3/ip_addresses/' + raw;\n} else if (patterns.sha256.test(raw)) {\n  indicatorType = 'file_hash_sha256';\n  vtEndpoint    = 'https://www.virustotal.com/api/v3/files/' + raw;\n} else if (patterns.sha1.test(raw)) {\n  indicatorType = 'file_hash_sha1';\n  vtEndpoint    = 'https://www.virustotal.com/api/v3/files/' + raw;\n} else if (patterns.md5.test(raw)) {\n  indicatorType = 'file_hash_md5';\n  vtEndpoint    = 'https://www.virustotal.com/api/v3/files/' + raw;\n} else if (patterns.domain.test(raw)) {\n  indicatorType = 'domain';\n  vtEndpoint    = 'https://www.virustotal.com/api/v3/domains/' + raw;\n} else {\n  throw new Error('Invalid indicator \"' + raw + '\". Must be IPv4, IPv6, domain, MD5, SHA-1, or SHA-256.');\n}\n\nreturn [{ json: { indicator: raw, indicatorType, vtEndpoint, receivedAt: new Date().toISOString() } }];"
+      },
+      "id": "cd99e5e4-c4e2-42d7-8b12-fcf5a24603e0",
+      "name": "Validate and Classify Indicator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2080, 1008],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.vtEndpoint }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "651bfd42-b974-4255-a43a-3366f8a42e4f",
+      "name": "VirusTotal API v3: Query Indicator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2320, 1008],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "VirusTotal API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// STEP 3 — Extract & Parse VirusTotal response\n// Uses $node[] bracket notation — safe with any node name\n\nconst vtResponse  = $input.first().json;\nconst prevData    = $node['Validate and Classify Indicator'].json;\n\nconst indicator     = prevData.indicator;\nconst indicatorType = prevData.indicatorType;\nconst receivedAt    = prevData.receivedAt;\n\nif (!vtResponse?.data) {\n  throw new Error('VirusTotal returned no data for \"' + indicator + '\". Response: ' + JSON.stringify(vtResponse));\n}\n\nconst attrs = vtResponse.data.attributes || {};\nconst stats = attrs.last_analysis_stats  || {};\n\nconst malicious  = stats.malicious  || 0;\nconst suspicious = stats.suspicious || 0;\nconst harmless   = stats.harmless   || 0;\nconst undetected = stats.undetected || 0;\nconst timeout    = stats.timeout    || 0;\nconst total      = malicious + suspicious + harmless + undetected + timeout;\nconst detectionRatio = total > 0 ? (malicious + '/' + total) : '0/0';\n\nconst meta = {};\nif (indicatorType === 'domain') {\n  meta.registrar     = attrs.registrar || 'N/A';\n  meta.creation_date = attrs.creation_date ? new Date(attrs.creation_date * 1000).toISOString().split('T')[0] : 'N/A';\n  meta.country       = attrs.country    || 'N/A';\n  meta.categories    = attrs.categories ? Object.values(attrs.categories).join(', ') : 'N/A';\n} else if (indicatorType.startsWith('ip_address')) {\n  meta.country  = attrs.country  || 'N/A';\n  meta.asn      = attrs.asn      ? ('AS' + attrs.asn) : 'N/A';\n  meta.as_owner = attrs.as_owner || 'N/A';\n  meta.network  = attrs.network  || 'N/A';\n} else if (indicatorType.startsWith('file_hash')) {\n  meta.file_name       = (attrs.names || [])[0]       || 'N/A';\n  meta.file_type       = attrs.type_description || attrs.magic || 'N/A';\n  meta.file_size       = attrs.size ? (attrs.size + ' bytes') : 'N/A';\n  meta.first_seen      = attrs.first_submission_date ? new Date(attrs.first_submission_date * 1000).toISOString().split('T')[0] : 'N/A';\n  meta.last_seen       = attrs.last_submission_date  ? new Date(attrs.last_submission_date  * 1000).toISOString().split('T')[0] : 'N/A';\n  meta.meaningful_name = attrs.meaningful_name || 'N/A';\n}\n\nconst analyses   = attrs.last_analysis_results || {};\nconst detectedBy = Object.entries(analyses)\n  .filter(function(e) { return e[1].category === 'malicious' && e[1].result; })\n  .slice(0, 5)\n  .map(function(e)    { return e[0] + ': ' + e[1].result; });\n\nlet vtGuiType = 'domain';\nif (indicatorType.startsWith('file_hash'))  vtGuiType = 'file';\nif (indicatorType.startsWith('ip_address')) vtGuiType = 'ip-address';\n\nreturn [{ json: {\n  indicator, indicatorType, receivedAt,\n  stats: { malicious, suspicious, harmless, undetected, timeout, total, detectionRatio },\n  meta, detectedBy,\n  rawVtId: vtResponse.data.id,\n  vtLink:  'https://www.virustotal.com/gui/' + vtGuiType + '/' + indicator\n} }];"
+      },
+      "id": "49a0be0c-f487-4d8f-9ee9-671d913d1339",
+      "name": "Extract Detection Statistics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2560, 1008],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// STEP 4 — Deterministic Severity Classification\n// CRITICAL >= 10 | HIGH >= 5 or (>=3 & susp>=3) | MEDIUM >=1 or susp>=5 | LOW suspicious/harmless | UNKNOWN no data\n\nconst data = $input.first().json;\nconst { malicious, suspicious, harmless, total } = data.stats;\n\nlet severity, severityScore, explanation;\n\nif (total === 0) {\n  severity = 'UNKNOWN'; severityScore = 0;\n  explanation = 'No threat data available. The indicator has not been analysed by any VirusTotal engine yet.';\n} else if (malicious >= 10) {\n  severity = 'CRITICAL'; severityScore = 10;\n  explanation = malicious + ' of ' + total + ' engines flagged this as malicious. Immediate containment required.';\n} else if (malicious >= 5 || (malicious >= 3 && suspicious >= 3)) {\n  severity = 'HIGH'; severityScore = 7;\n  explanation = malicious + ' malicious' + (suspicious > 0 ? ' + ' + suspicious + ' suspicious' : '') + ' detections. HIGH risk — block and investigate.';\n} else if (malicious >= 1 || suspicious >= 5) {\n  severity = 'MEDIUM'; severityScore = 5;\n  explanation = malicious + ' malicious and ' + suspicious + ' suspicious. MEDIUM risk — monitor and investigate.';\n} else if (suspicious >= 1 || harmless > 0) {\n  severity = 'LOW'; severityScore = 2;\n  explanation = 'Only ' + suspicious + ' suspicious detection(s), no confirmed malicious. LOW risk.';\n} else {\n  severity = 'LOW'; severityScore = 1;\n  explanation = 'No malicious or suspicious detections. Indicator appears safe.';\n}\n\nconst severityColor = { CRITICAL:'#FF0000', HIGH:'#FF6600', MEDIUM:'#FFCC00', LOW:'#00CC00', UNKNOWN:'#888888' };\n\nreturn [{ json: Object.assign({}, data, { severity, severityScore, severityColor: severityColor[severity], severityExplanation: explanation }) }];"
+      },
+      "id": "6155498a-f630-41db-bb02-6b48369e789b",
+      "name": "Calculate Threat Severity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2800, 1008],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// STEP 5 — Build strict, hallucination-free Gemini prompt\n// All data passed forward via Object.assign on the chain item\n\nconst d = $input.first().json;\n\nconst metaBlock = Object.entries(d.meta || {})\n  .map(function(e) { return '  - ' + e[0].replace(/_/g,' ') + ': ' + e[1]; }).join('\\n');\n\nconst detectedBlock = d.detectedBy.length > 0\n  ? d.detectedBy.map(function(x) { return '  - ' + x; }).join('\\n')\n  : '  - No engines reported a malicious classification.';\n\nconst prompt =\n  'You are a senior SOC analyst. Base your ENTIRE report STRICTLY on the data below.\\n'\n  + 'Do NOT invent or assume facts not explicitly provided here.\\n\\n'\n  + 'INDICATOR: ' + d.indicator + '  |  TYPE: ' + d.indicatorType + '  |  TIME: ' + d.receivedAt + '\\n\\n'\n  + 'VIRUSTOTAL STATS\\n'\n  + '  Malicious: '  + d.stats.malicious  + '  Suspicious: ' + d.stats.suspicious + '\\n'\n  + '  Harmless: '   + d.stats.harmless   + '  Undetected: ' + d.stats.undetected + '\\n'\n  + '  Total Engines: ' + d.stats.total  + '  Detection Ratio: ' + d.stats.detectionRatio + '\\n\\n'\n  + 'METADATA\\n' + (metaBlock || '  N/A') + '\\n\\n'\n  + 'SEVERITY: ' + d.severity + ' (' + d.severityScore + '/10)\\n'\n  + 'BASIS: '    + d.severityExplanation + '\\n\\n'\n  + 'SAMPLE DETECTIONS\\n' + detectedBlock + '\\n\\n'\n  + 'OUTPUT: Return ONLY a valid JSON object (no markdown, no extra text) with these exact keys:\\n'\n  + '{\\n'\n  + '  \"summary\": \"<2-3 sentence factual summary>\",\\n'\n  + '  \"threat_context\": \"<threat type based solely on the data above>\",\\n'\n  + '  \"potential_impact\": \"<likely organisational impact>\",\\n'\n  + '  \"recommended_actions\": [\"<action1>\",\"<action2>\",\"<action3>\",\"<action4>\",\"<action5>\"],\\n'\n  + '  \"confidence\": \"<HIGH|MEDIUM|LOW>\"\\n'\n  + '}';\n\nreturn [{ json: Object.assign({}, d, { geminiPrompt: prompt }) }];"
+      },
+      "id": "c4a672a7-6cf4-4e66-8616-1f708652487d",
+      "name": "Build Gemini AI Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3040, 1008],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [\n    {\n      \"parts\": [\n        { \"text\": {{ JSON.stringify($json.geminiPrompt) }} }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"temperature\": 0.1,\n    \"maxOutputTokens\": 1500\n  },\n  \"safetySettings\": [\n    { \"category\": \"HARM_CATEGORY_DANGEROUS_CONTENT\", \"threshold\": \"BLOCK_NONE\" },\n    { \"category\": \"HARM_CATEGORY_HARASSMENT\", \"threshold\": \"BLOCK_NONE\" }\n  ]\n}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "206b23ea-5f70-4869-911c-515e521ec83b",
+      "name": "Gemini AI: Generate Investigation Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3280, 1008],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "",
+          "name": "Gemini API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// STEP 7 — Parse Gemini response & assemble final JSON\n// Uses $node[] bracket notation — no fragile $() references\n\nconst geminiResponse = $input.first().json;\nconst d = $node['Build Gemini AI Prompt'].json;\n\nlet aiReport = {};\ntry {\n  const rawText = (\n    geminiResponse &&\n    geminiResponse.candidates &&\n    geminiResponse.candidates[0] &&\n    geminiResponse.candidates[0].content &&\n    geminiResponse.candidates[0].content.parts &&\n    geminiResponse.candidates[0].content.parts[0] &&\n    geminiResponse.candidates[0].content.parts[0].text\n  ) || '{}';\n\n  const cleaned = rawText\n    .replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```\\s*$/i, '').trim();\n\n  aiReport = JSON.parse(cleaned);\n} catch (e) {\n  aiReport = {\n    summary:            'Gemini parse error — check raw response.',\n    threat_context:     'N/A',\n    potential_impact:   'N/A',\n    recommended_actions:['Review raw VirusTotal data manually.'],\n    confidence:         'LOW',\n    _parse_error:       e.message,\n    _raw_snippet:       JSON.stringify(geminiResponse).substring(0, 300)\n  };\n}\n\nreturn [{ json: {\n  status:    'success',\n  timestamp: new Date().toISOString(),\n  indicator: {\n    value:   d.indicator,\n    type:    d.indicatorType,\n    vt_link: d.vtLink\n  },\n  detection_statistics: {\n    malicious:       d.stats.malicious,\n    suspicious:      d.stats.suspicious,\n    harmless:        d.stats.harmless,\n    undetected:      d.stats.undetected,\n    total_engines:   d.stats.total,\n    detection_ratio: d.stats.detectionRatio\n  },\n  metadata:          d.meta,\n  severity: {\n    level:       d.severity,\n    score:       d.severityScore,\n    explanation: d.severityExplanation,\n    color_hex:   d.severityColor\n  },\n  sample_detections: d.detectedBy,\n  ai_investigation:  aiReport\n} }];"
+      },
+      "id": "a7dda67f-f534-4ad6-9a7e-eb624df55d90",
+      "name": "Assemble Final Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3520, 1008],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json, null, 2) }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              { "name": "Content-Type", "value": "application/json" }
+            ]
+          }
+        }
+      },
+      "id": "f34e4e45-76f7-49ed-ae64-41e415b645e2",
+      "name": "Respond: Success (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [3760, 1008]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ERROR HANDLER — catches errors from all pipeline nodes\n// Uses $node[] bracket notation — safe\n\nconst errorData = $input.first().json;\n\nlet originalIndicator = 'unknown';\ntry { originalIndicator = $node['Validate and Classify Indicator'].json?.indicator || 'unknown'; } catch (_) {}\n\nlet errorMessage  = 'An unexpected error occurred.';\nlet errorNodeName = 'unknown';\nlet errorCode     = 'INTERNAL_ERROR';\n\nif (errorData && errorData.error) {\n  errorMessage  = errorData.error.message || errorMessage;\n  errorNodeName = (errorData.error.node && errorData.error.node.name) || errorNodeName;\n  errorCode     = errorData.error.code    || errorCode;\n} else if (errorData && errorData.message) {\n  errorMessage = errorData.message;\n}\n\nreturn [{ json: {\n  status:    'error',\n  timestamp: new Date().toISOString(),\n  indicator: originalIndicator,\n  error: { message: errorMessage, node: errorNodeName, code: errorCode },\n  hint: 'Ensure VirusTotal credential (HTTP Header Auth, header x-apikey) and Gemini credential (HTTP Query Auth, param key) are configured in Settings > Credentials.'\n} }];"
+      },
+      "id": "988eceee-543a-47a6-8586-cbbded3323b3",
+      "name": "Error Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2800, 1248]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json, null, 2) }}",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              { "name": "Content-Type", "value": "application/json" }
+            ]
+          }
+        }
+      },
+      "id": "70d63ed3-5bfe-4e5f-9ae0-09c8ff5b46b3",
+      "name": "Respond: Error (400)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [3040, 1248]
+    }
+  ],
+  "connections": {
+    "Webhook: Receive Indicator": {
+      "main": [[{ "node": "Validate and Classify Indicator", "type": "main", "index": 0 }]]
+    },
+    "Validate and Classify Indicator": {
+      "main":  [[{ "node": "VirusTotal API v3: Query Indicator", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Error Handler",                     "type": "main", "index": 0 }]]
+    },
+    "VirusTotal API v3: Query Indicator": {
+      "main":  [[{ "node": "Extract Detection Statistics", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Error Handler",               "type": "main", "index": 0 }]]
+    },
+    "Extract Detection Statistics": {
+      "main":  [[{ "node": "Calculate Threat Severity", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Error Handler",             "type": "main", "index": 0 }]]
+    },
+    "Calculate Threat Severity": {
+      "main":  [[{ "node": "Build Gemini AI Prompt", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Error Handler",          "type": "main", "index": 0 }]]
+    },
+    "Build Gemini AI Prompt": {
+      "main":  [[{ "node": "Gemini AI: Generate Investigation Report", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Error Handler",                           "type": "main", "index": 0 }]]
+    },
+    "Gemini AI: Generate Investigation Report": {
+      "main":  [[{ "node": "Assemble Final Report", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Error Handler",         "type": "main", "index": 0 }]]
+    },
+    "Assemble Final Report": {
+      "main":  [[{ "node": "Respond: Success (200)", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Error Handler",          "type": "main", "index": 0 }]]
+    },
+    "Error Handler": {
+      "main": [[{ "node": "Respond: Error (400)", "type": "main", "index": 0 }]]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "staticData": null,
+  "tags": [
+    { "name": "cybersecurity" },
+    { "name": "threat-intelligence" },
+    { "name": "ai-agent" }
+  ]
+}

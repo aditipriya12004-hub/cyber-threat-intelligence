@@ -1,0 +1,125 @@
+{
+  "testedAt": "2026-11-30T18:48:13.664Z",
+  "endpoint": "http://localhost:5678/webhook/threat-intel",
+  "workflowId": "GM0ALrohVXA9C7ZV",
+  "live": true,
+  "cases": [
+    {
+      "test": "legitimate_url",
+      "indicator": "https://www.cloudflare.com/",
+      "httpStatus": 503,
+      "elapsedMs": 48710,
+      "result": {
+        "status": "error",
+        "indicator": "https://www.cloudflare.com/",
+        "service": "Gemini",
+        "errorCode": "GEMINI_UNAVAILABLE",
+        "node": "Gemini AI: Generate Investigation Report",
+        "upstreamStatus": 503,
+        "httpStatus": 503
+      },
+      "pass": false
+    },
+    {
+      "test": "eicar_test_sha256",
+      "indicator": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+      "httpStatus": 503,
+      "elapsedMs": 17360,
+      "result": {
+        "status": "error",
+        "indicator": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+        "service": "Gemini",
+        "errorCode": "GEMINI_UNAVAILABLE",
+        "node": "Gemini AI: Generate Investigation Report",
+        "upstreamStatus": 503,
+        "httpStatus": 503
+      },
+      "pass": false
+    },
+    {
+      "test": "invalid_url",
+      "indicator": "javascript:alert(1)",
+      "httpStatus": 400,
+      "elapsedMs": 90,
+      "result": {
+        "status": "error",
+        "indicator": "javascript:alert(1)",
+        "service": "validation",
+        "errorCode": "BLOCKED_PRIVATE_OR_RESERVED_DESTINATION",
+        "node": "Validate and Classify Indicator",
+        "upstreamStatus": null,
+        "httpStatus": 400
+      },
+      "expectedStatus": 400,
+      "pass": true
+    },
+    {
+      "test": "public_ip",
+      "indicator": "1.1.1.1",
+      "httpStatus": 502,
+      "elapsedMs": 222899,
+      "result": {
+        "status": "error",
+        "indicator": "1.1.1.1",
+        "service": "Gemini",
+        "errorCode": "GEMINI_UPSTREAM_ERROR",
+        "node": "Gemini AI: Generate Investigation Report",
+        "upstreamStatus": 120,
+        "httpStatus": 502
+      },
+      "pass": false
+    },
+    {
+      "test": "private_ip",
+      "indicator": "10.0.0.1",
+      "httpStatus": 400,
+      "elapsedMs": 70,
+      "result": {
+        "status": "error",
+        "indicator": "10.0.0.1",
+        "service": "validation",
+        "errorCode": "BLOCKED_PRIVATE_OR_RESERVED_DESTINATION",
+        "node": "Validate and Classify Indicator",
+        "upstreamStatus": null,
+        "httpStatus": 400
+      },
+      "expectedStatus": 400,
+      "pass": true
+    },
+    {
+      "test": "reserved_ip",
+      "indicator": "192.0.2.1",
+      "httpStatus": 400,
+      "elapsedMs": 50,
+      "result": {
+        "status": "error",
+        "indicator": "192.0.2.1",
+        "service": "validation",
+        "errorCode": "BLOCKED_PRIVATE_OR_RESERVED_DESTINATION",
+        "node": "Validate and Classify Indicator",
+        "upstreamStatus": null,
+        "httpStatus": 400
+      },
+      "expectedStatus": 400,
+      "pass": true
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 3,
+    "allPassed": false
+  },
+  "validationFixRetest": {
+    "testedAt": "2026-11-30T18:56:57.892Z",
+    "test": "invalid_url",
+    "indicator": "javascript:alert(1)",
+    "httpStatus": 400,
+    "result": {
+      "status": "error",
+      "service": "validation",
+      "errorCode": "INVALID_INDICATOR",
+      "node": "Validate and Classify Indicator"
+    },
+    "pass": true
+  }
+}

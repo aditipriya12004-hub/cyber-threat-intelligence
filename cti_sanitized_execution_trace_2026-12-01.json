@@ -1,0 +1,156 @@
+{
+  "capturedAt": "2026-11-30T19:05:05.718Z",
+  "workflowId": "GM0ALrohVXA9C7ZV",
+  "source": "n8n event logs; only node names/timestamps/status are retained",
+  "executions": [
+    {
+      "test": "legitimate_url",
+      "executionId": "41",
+      "startedAt": "2026-11-30T14:05:05.902-05:00",
+      "endedAt": "2026-11-30T14:07:17.512-05:00",
+      "workflowExecutionReturned": true,
+      "nodeStarted": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "VirusTotal API v3: Query Indicator",
+        "Extract Detection Statistics",
+        "Calculate Threat Severity",
+        "Build Gemini AI Prompt",
+        "Gemini AI: Generate Investigation Report",
+        "Classify Gemini Primary Failure",
+        "Gemini Temporary Failure?",
+        "Error Handler",
+        "Respond: Error (400)"
+      ],
+      "nodeFinished": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "VirusTotal API v3: Query Indicator",
+        "Extract Detection Statistics",
+        "Calculate Threat Severity",
+        "Build Gemini AI Prompt",
+        "Gemini AI: Generate Investigation Report",
+        "Classify Gemini Primary Failure",
+        "Gemini Temporary Failure?",
+        "Error Handler",
+        "Respond: Error (400)"
+      ]
+    },
+    {
+      "test": "eicar_sha256",
+      "executionId": "42",
+      "startedAt": "2026-11-30T14:07:17.585-05:00",
+      "endedAt": "2026-11-30T14:09:15.165-05:00",
+      "workflowExecutionReturned": true,
+      "nodeStarted": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "VirusTotal API v3: Query Indicator",
+        "Extract Detection Statistics",
+        "Calculate Threat Severity",
+        "Build Gemini AI Prompt",
+        "Gemini AI: Generate Investigation Report",
+        "Classify Gemini Primary Failure",
+        "Gemini Temporary Failure?",
+        "Wait Before Gemini Fallback",
+        "Gemini AI: Fallback Investigation Report",
+        "Normalize Gemini Fallback Error",
+        "Error Handler",
+        "Respond: Error (400)"
+      ],
+      "nodeFinished": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "VirusTotal API v3: Query Indicator",
+        "Extract Detection Statistics",
+        "Calculate Threat Severity",
+        "Build Gemini AI Prompt",
+        "Gemini AI: Generate Investigation Report",
+        "Classify Gemini Primary Failure",
+        "Gemini Temporary Failure?",
+        "Wait Before Gemini Fallback",
+        "Gemini AI: Fallback Investigation Report",
+        "Normalize Gemini Fallback Error",
+        "Error Handler",
+        "Respond: Error (400)"
+      ]
+    },
+    {
+      "test": "public_ip",
+      "executionId": "43",
+      "startedAt": "2026-11-30T14:09:15.235-05:00",
+      "endedAt": "2026-11-30T14:10:04.317-05:00",
+      "workflowExecutionReturned": true,
+      "nodeStarted": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "VirusTotal API v3: Query Indicator",
+        "Extract Detection Statistics",
+        "Calculate Threat Severity",
+        "Build Gemini AI Prompt",
+        "Gemini AI: Generate Investigation Report",
+        "Classify Gemini Primary Failure",
+        "Gemini Temporary Failure?",
+        "Wait Before Gemini Fallback",
+        "Gemini AI: Fallback Investigation Report",
+        "Normalize Gemini Fallback Error",
+        "Error Handler",
+        "Respond: Error (400)"
+      ],
+      "nodeFinished": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "VirusTotal API v3: Query Indicator",
+        "Extract Detection Statistics",
+        "Calculate Threat Severity",
+        "Build Gemini AI Prompt",
+        "Gemini AI: Generate Investigation Report",
+        "Classify Gemini Primary Failure",
+        "Gemini Temporary Failure?",
+        "Wait Before Gemini Fallback",
+        "Gemini AI: Fallback Investigation Report",
+        "Normalize Gemini Fallback Error",
+        "Error Handler",
+        "Respond: Error (400)"
+      ]
+    },
+    {
+      "test": "invalid_url",
+      "executionId": "44",
+      "startedAt": "2026-11-30T14:10:04.414-05:00",
+      "endedAt": "2026-11-30T14:10:04.434-05:00",
+      "workflowExecutionReturned": true,
+      "nodeStarted": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "Error Handler",
+        "Respond: Error (400)"
+      ],
+      "nodeFinished": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "Error Handler",
+        "Respond: Error (400)"
+      ]
+    },
+    {
+      "test": "blocked_private_ip",
+      "executionId": "45",
+      "startedAt": "2026-11-30T14:10:04.620-05:00",
+      "endedAt": "2026-11-30T14:10:04.761-05:00",
+      "workflowExecutionReturned": true,
+      "nodeStarted": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "Error Handler",
+        "Respond: Error (400)"
+      ],
+      "nodeFinished": [
+        "Webhook: Receive Indicator",
+        "Validate and Classify Indicator",
+        "Error Handler",
+        "Respond: Error (400)"
+      ]
+    }
+  ]
+}

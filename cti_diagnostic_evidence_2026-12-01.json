@@ -1,0 +1,25 @@
+{
+  "capturedAt": "2026-11-30T19:05:05.718Z",
+  "workflowId": "GM0ALrohVXA9C7ZV",
+  "active": true,
+  "nodeCount": 16,
+  "connectionSources": 14,
+  "webhookPath": "threat-intel",
+  "credentialRefs": {
+    "virusTotal": "anNemWVAv8EAL2Yo",
+    "geminiPrimary": "XQCF96h1h5vWwF2t",
+    "geminiFallback": "XQCF96h1h5vWwF2t"
+  },
+  "workflowWasUnchangedAfterTests": true,
+  "liveTestResultsFile": "cti_diagnostic_live_tests_2026-12-01.json",
+  "sanitizedExecutionTraceFile": "cti_sanitized_execution_trace_2026-12-01.json",
+  "freshBackups": [
+    "cyber_threat_intelligence_workflow_LIVE_BACKUP_diagnostic_2026-12-01.json",
+    "cyber_threat_intelligence_workflow_LIVE_PUBLISHED_BACKUP_diagnostic_2026-12-01.json"
+  ],
+  "postTestPublishedExport": "cyber_threat_intelligence_workflow_LIVE_PUBLISHED_AFTER_DIAGNOSTICS_2026-12-01.json",
+  "timeoutPatch": "cti_gemini_timeout_patch_2026-12-01.json",
+  "timeoutPatchAppliedToLiveWorkflow": false,
+  "credentialValuesExposed": false,
+  "numericVirusTotalStatisticsAvailableInEventLogs": false
+}

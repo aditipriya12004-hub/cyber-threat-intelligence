@@ -1,0 +1,39 @@
+✔ indicator validation: legitimate URL (3.182958ms)
+✔ indicator validation: phishing-shaped URL (1.109916ms)
+✔ indicator validation: invalid URL (0.465ms)
+✔ indicator validation: public IPv4 (0.212917ms)
+✔ indicator validation: private IPv4 (0.238625ms)
+✔ indicator validation: reserved IPv4 (0.139792ms)
+✔ indicator validation: localhost address (0.121209ms)
+✔ indicator validation: localhost hostname (0.130375ms)
+✔ indicator validation: valid domain (5.727292ms)
+✔ indicator validation: reserved example domain (3.658708ms)
+✔ indicator validation: invalid domain (0.1995ms)
+✔ indicator validation: public IPv6 (0.511209ms)
+✔ indicator validation: loopback IPv6 (0.136042ms)
+✔ indicator validation: private IPv6 (0.09575ms)
+✔ indicator validation: reserved file hash (0.076417ms)
+✔ missing indicator is rejected (0.121625ms)
+✔ VirusTotal lookup occurs exactly once and has configured credential preserved (0.794708ms)
+✔ all graph connections resolve; error and success webhooks are connected (0.212958ms)
+✔ retry graph is bounded and does not route back to VirusTotal (0.140459ms)
+✔ Gemini primary and fallback use the same prompt and credential (0.14925ms)
+✔ Gemini failure classifier retries temporary 429/503/5xx/network, not auth or permanent 4xx (0.817834ms)
+✔ VirusTotal rate limit/server and credential failures map to safe HTTP errors (0.997708ms)
+✔ Gemini 503 is temporary 503; invalid credential is upstream 502 (0.202375ms)
+✔ Gemini report assembly requires valid JSON fields and emits complete report (0.800208ms)
+✔ workflow code nodes all compile; no credential values are embedded (1.293833ms)
+✔ workflow identity and webhook path are preserved (0.070458ms)
+✔ fallback success produces a complete report; total failure returns structured 503 (0.316417ms)
+✔ string and object error payloads preserve the original indicator and redact secrets (0.399625ms)
+✔ VirusTotal statistics extraction maps counts and URL report links (0.960167ms)
+✔ severity calculation is deterministic and reports unknown data honestly (0.49275ms)
+✔ invalid and blocked indicators produce HTTP 400 validation errors (0.366458ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 118.028458

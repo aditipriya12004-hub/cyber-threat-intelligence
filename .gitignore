@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.DS_Store
+secrets/
+*.pem
+*.key
+*.sqlite
+*.sqlite-*
+*.db
+workflow_full_dump_*.txt
+workflow_backup_*.json
+workflow_backup_*.json
