@@ -1,0 +1,9 @@
+{
+  "testedAt": "2026-11-30T21:24:29.512Z",
+  "workflowId": "GM0ALrohVXA9C7ZV",
+  "indicator": "1.1.1.1",
+  "httpStatus": 200,
+  "status": "success",
+  "partialResults": null,
+  "reportPresent": true
+}

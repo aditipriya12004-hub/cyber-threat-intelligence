@@ -1,0 +1,40 @@
+{
+  "capturedAt": "2026-11-30T22:23:06.406Z",
+  "endpoint": "http://localhost:5678/webhook/threat-intel",
+  "workflowId": "GM0ALrohVXA9C7ZV",
+  "indicator": "1.1.1.1",
+  "httpStatus": 429,
+  "status": "error",
+  "threat_classification": null,
+  "detection_statistics": {
+    "malicious": 1,
+    "suspicious": 0,
+    "harmless": 57,
+    "undetected": 34,
+    "timeout": 0,
+    "total": 92,
+    "detection_ratio": "1/92"
+  },
+  "severity": {
+    "level": "MEDIUM",
+    "score": 5,
+    "explanation": "1 malicious and 0 suspicious detections warrant investigation."
+  },
+  "confidence": null,
+  "ai_investigation": null,
+  "reportHash": null,
+  "error": {
+    "service": "Gemini",
+    "code": "GEMINI_RATE_LIMITED",
+    "upstream_status": 429
+  },
+  "checks": {
+    "successStatus": false,
+    "nonPlaceholder": false,
+    "requiredReportFields": false,
+    "statisticsPresent": true,
+    "severityPresent": true,
+    "finalReportObjectPresent": false
+  },
+  "allChecksPass": false
+}

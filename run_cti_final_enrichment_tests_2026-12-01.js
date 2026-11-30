@@ -1,0 +1,9 @@
+'use strict';
+const fs=require('node:fs');const endpoint='http://localhost:5678/webhook/threat-intel';
+const tests=[
+ {test:'legitimate_url',indicator:'https://www.cloudflare.com/'},
+ {test:'eicar_sha256',indicator:'275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f'},
+ {test:'phishing_test_url',indicator:'http://testsafebrowsing.appspot.com/s/phishing.html'}
+];
+const out={testedAt:new Date().toISOString(),endpoint,workflowId:'GM0ALrohVXA9C7ZV',live:true,tests:[]};
+(async()=>{for(const t of tests){const start=Date.now();try{const r=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({indicator:t.indicator}),signal:AbortSignal.timeout(180000)});let b;try{b=await r.json()}catch{};const row={test:t.test,indicator:t.indicator,httpStatus:r.status,elapsedMs:Date.now()-start,status:b?.status,service:b?.service,errorCode:b?.error?.code,upstreamStatus:b?.error?.upstream_status,partialResults:b?.partial_results||null,reportPresent:!!b?.ai_investigation,pass:r.status===200&&b?.status==='success'};out.tests.push(row);fs.writeFileSync('cti_final_enrichment_tests_2026-12-01.json',JSON.stringify(out,null,2)+'\n');console.log(JSON.stringify({test:row.test,httpStatus:row.httpStatus,service:row.service,errorCode:row.errorCode,partialResults:row.partialResults,reportPresent:row.reportPresent,elapsedMs:row.elapsedMs}));}catch(e){const row={test:t.test,indicator:t.indicator,elapsedMs:Date.now()-start,transportError:e?.cause?.code||e?.name||'failed',pass:false};out.tests.push(row);fs.writeFileSync('cti_final_enrichment_tests_2026-12-01.json',JSON.stringify(out,null,2)+'\n');console.log(JSON.stringify(row));}}out.summary={allReportsGenerated:out.tests.every(t=>t.pass)};fs.writeFileSync('cti_final_enrichment_tests_2026-12-01.json',JSON.stringify(out,null,2)+'\n');})().catch(e=>{console.log(JSON.stringify({testHarnessError:e.name}));process.exitCode=2});
