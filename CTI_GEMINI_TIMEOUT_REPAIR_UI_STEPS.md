@@ -11,8 +11,8 @@ The deployable change is in `cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.
 const item=$input.first()||{}; const data=item.json&&typeof item.json==='object'?item.json:{}; const err=data.error;
 const message=typeof err==='string'?err:(typeof err?.message==='string'?err.message:(typeof data.message==='string'?data.message:''));
 const code=String(err?.code||data.code||'');
-const timeoutSignal=/ECONNABORTED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|timeout|timed out|deadline exceeded/i.test(code+' '+message);
 const rawStatus=data.statusCode??data.httpStatus??data.status??err?.statusCode??err?.httpStatus??err?.status??err?.response?.status??0;
+const timeoutSignal=Number(rawStatus)===120||/ECONNABORTED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|timeout|timed out|deadline exceeded/i.test(code+' '+message);
 const match=message.match(/\b(?:HTTP|status(?:\s+code)?)\s*[:=]?\s*([1-5]\d\d)\b/i); const candidate=timeoutSignal?0:(Number(rawStatus)||Number(match?.[1])||0); const status=Number.isInteger(candidate)&&candidate>=400&&candidate<=599?candidate:0;
 // HTTP 429 can represent a project quota limit; do not retry or call the fallback for it.
 const transient=(status>=500&&status<=599)||/ECONNABORTED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|timeout|timed out|deadline exceeded|temporarily unavailable|UNAVAILABLE|high demand/i.test(code+' '+message);
@@ -28,12 +28,11 @@ const output={service:'Gemini',node:'Gemini AI: Generate Investigation Report',g
 ```javascript
 const item=$input.first()||{}; const data=item.json&&typeof item.json==='object'?item.json:{}; const err=data.error;
 const msg=typeof err==='string'?err:(typeof err?.message==='string'?err.message:(typeof data.message==='string'?data.message:''));
-const timeoutSignal=/ECONNABORTED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|timeout|timed out|deadline exceeded/i.test(String(err?.code||'')+' '+msg);
-const raw=data.statusCode??data.httpStatus??data.status??err?.statusCode??err?.httpStatus??err?.status??err?.response?.status??0; const match=msg.match(/\b(?:HTTP|status(?:\s+code)?)\s*[:=]?\s*([1-5]\d\d)\b/i); const candidate=timeoutSignal?0:(Number(raw)||Number(match?.[1])||0); const status=Number.isInteger(candidate)&&candidate>=400&&candidate<=599?candidate:0;
+const raw=data.statusCode??data.httpStatus??data.status??err?.statusCode??err?.httpStatus??err?.status??err?.response?.status??0; const timeoutSignal=Number(raw)===120||/ECONNABORTED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|timeout|timed out|deadline exceeded/i.test(String(err?.code||'')+' '+msg); const match=msg.match(/\b(?:HTTP|status(?:\s+code)?)\s*[:=]?\s*([1-5]\d\d)\b/i); const candidate=timeoutSignal?0:(Number(raw)||Number(match?.[1])||0); const status=Number.isInteger(candidate)&&candidate>=400&&candidate<=599?candidate:0;
 const transient=status===429||(status>=500&&status<=599)||timeoutSignal||/temporarily unavailable|UNAVAILABLE|high demand/i.test(String(err?.code||'')+' '+msg);
 const context=data.stats?data:(()=>{try{return $('Build Gemini AI Prompt').first().json;}catch{return {};}})();const partialResults=context?.stats?{indicator_type:context.indicatorType,detection_statistics:{malicious:context.stats.malicious,suspicious:context.stats.suspicious,harmless:context.stats.harmless,undetected:context.stats.undetected,timeout:context.stats.timeout,total:context.stats.total,detection_ratio:context.stats.detectionRatio},severity:{level:context.severity,score:context.severityScore,explanation:context.severityExplanation}}:undefined;
 console.log('[CTI] Gemini fallback failed',{upstreamStatus:status||null,temporary:transient});
-const output={service:'Gemini',node:'Gemini AI: Fallback Investigation Report',error:{code:transient?'GEMINI_UNAVAILABLE':'GEMINI_UPSTREAM_FAILURE',message:transient?'Gemini remained unavailable after the primary retries and fallback attempt.':(status?'Gemini request failed with HTTP '+status+'.':'Gemini fallback request failed.'),statusCode:status||undefined},statusCode:status||undefined};if(partialResults)output.partial_results=partialResults;return [{json:output}];
+const output={service:'Gemini',node:'Gemini AI: Fallback Investigation Report',error:{code:transient?'GEMINI_UNAVAILABLE':'GEMINI_UPSTREAM_FAILURE',message:transient?'Gemini remained unavailable after the primary attempt and fallback attempt.':(status?'Gemini request failed with HTTP '+status+'.':'Gemini fallback request failed.'),statusCode:status||undefined},statusCode:status||undefined};if(partialResults)output.partial_results=partialResults;return [{json:output}];
 ```
 
 ## Error Handler Code node

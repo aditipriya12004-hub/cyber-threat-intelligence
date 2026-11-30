@@ -4,12 +4,12 @@ A local n8n workflow that validates an indicator, enriches it with VirusTotal, c
 
 ## Current verified state
 
-- The published n8n workflow is active: ID `GM0ALrohVXA9C7ZV`.
+- The last saved active workflow export is ID `GM0ALrohVXA9C7ZV`. The local n8n server refused connections during this review, so active status was not rechecked live.
 - Production webhook path: `POST /webhook/threat-intel`.
 - The exported workflow has 16 nodes and 14 connection sources; all connection targets resolve.
 - VirusTotal enrichment and severity calculation have succeeded in live executions. See `cti_final_enrichment_tests_2026-12-01.json` for real counts.
 - Gemini has returned HTTP 429 rate/quota errors and HTTP 503 temporary-unavailability errors. No Gemini report was verified from the available response bodies. Do not treat the workflow as fully operational until a successful response body is inspected.
-- `node --test test_cti_workflow_local.js`: 31 passed, 0 failed. These are offline tests, not provider tests.
+- `node --test test_cti_workflow_local.js`: 32 passed, 0 failed. These are offline tests, not provider tests.
 
 The current Gemini primary is `gemini-3.8-flash`; fallback is `gemini-3.6-flash`. Both use the existing Gemini Header Auth credential reference. The primary is configured for one attempt; a 429 stops without retry or fallback, while temporary 5xx/network errors can take one fallback after a five-second wait. Do not add API keys to this repository or the workflow JSON.
 
@@ -76,6 +76,8 @@ node --test test_cti_workflow_local.js
 - Later live attempts returned Gemini 429/503 and no report. The latest saved 429 evidence includes `1.1.1.1` VirusTotal counts and MEDIUM severity score 5.
 
 The exact 429 sub-limit is not in the sanitized saved error. Check the correct project in [AI Studio Rate Limits](https://aistudio.google.com/rate-limit?timeRange=last-28-days), [Usage](https://aistudio.google.com/usage), and [Billing](https://aistudio.google.com/billing). Inspect RPM, TPM, RPD, project tier, spend limits, and any billing/prepay status. Avoid repeated webhook calls until quota availability is confirmed: an execution uses one primary request and only uses one fallback for temporary 5xx/network failures.
+
+The inactive deployment candidate classifies numeric n8n transport status `120` as a timeout and routes it through the existing single delayed fallback. This change passed offline regression tests but is not yet applied to the live instance because `localhost:5678` was unreachable during the review.
 
 ## Evidence and workflow files
 

@@ -17,9 +17,9 @@ function execute(name, json, lookup={}) {
   return result[0].json;
 }
 function validation(indicator) { return execute('Validate and Classify Indicator',{body:{indicator}}); }
-function errorResponse({indicator='x',service='',nodeName='',status=0,message='',code=''}={}) {
+function errorResponse({indicator='x',service='',nodeName='',status=0,message='',code='',partial_results}={}) {
   const request={body:{indicator}};
-  return execute('Error Handler',{service,node:nodeName,statusCode:status,error:{message,code,statusCode:status}}, {'Webhook: Receive Indicator':request});
+  return execute('Error Handler',{service,node:nodeName,statusCode:status,error:{message,code,statusCode:status},partial_results}, {'Webhook: Receive Indicator':request});
 }
 
 const indicatorCases = [
@@ -75,13 +75,23 @@ test('Gemini primary and fallback use the same prompt and credential',()=>{
  assert.equal(primary.credentials.httpHeaderAuth.id,source.nodes.find(n=>n.name===primary.name).credentials.httpHeaderAuth.id);
  assert.match(fallback.parameters.url,/models\/gemini-3\.6-flash:generateContent$/);
 });
-test('Gemini failure classifier stops on 429, falls back for temporary 5xx/network, and stops on auth/permanent 4xx',()=>{
+test('Gemini failure classifier stops on 429, recognizes transport status 120, and falls back for temporary errors only',()=>{
  const classify=workflow.nodes.find(n=>n.name==='Classify Gemini Primary Failure').parameters.jsCode;
- const run=(status,message='',code='')=>new Function('$input','console',classify)({first:()=>({json:{statusCode:status,error:{message,code}}})},{log:()=>{}})[0].json.geminiRetryable;
- assert.equal(run(429),false,'429 must not trigger quota-consuming retry/fallback');
- for(const status of [500,502,503,504]) assert.equal(run(status),true,String(status));
- assert.equal(run(0,'socket hang up','ECONNRESET'),true);
- for(const status of [400,401,403,404]) assert.equal(run(status),false,String(status));
+ const run=(status,message='',code='')=>new Function('$input','console',classify)({first:()=>({json:{statusCode:status,error:{message,code}}})},{log:()=>{}})[0].json;
+ assert.equal(run(429).geminiRetryable,false,'429 must not trigger quota-consuming retry/fallback');
+ assert.equal(run(120).geminiRetryable,true,'n8n transport status 120 is a timeout, not an HTTP error');
+ assert.equal(run(120).upstreamStatus,null,'transport status 120 must not be exposed as an HTTP status');
+ const context={indicator:'1.1.1.1',indicatorType:'ip_address',stats:{malicious:1,suspicious:0,harmless:57,undetected:34,total:92,detectionRatio:'1/92'},severity:'MEDIUM',severityScore:5,severityExplanation:'fixture'};
+ const normalized=execute('Normalize Gemini Fallback Error',{statusCode:120,error:{statusCode:120}},{'Build Gemini AI Prompt':context});
+ assert.equal(normalized.error.code,'GEMINI_UNAVAILABLE');assert.equal(normalized.statusCode,undefined);assert.equal(normalized.partial_results.severity.score,5);
+ for(const status of [500,502,503,504]) assert.equal(run(status).geminiRetryable,true,String(status));
+ assert.equal(run(0,'socket hang up','ECONNRESET').geminiRetryable,true);
+ for(const status of [400,401,403,404]) assert.equal(run(status).geminiRetryable,false,String(status));
+});
+test('Gemini failures retain VirusTotal partial results and remain error responses',()=>{
+ const partial={indicator_type:'ip_address',detection_statistics:{malicious:1,suspicious:0,harmless:57,undetected:34,total:92},severity:{level:'MEDIUM',score:5}};
+ const result=errorResponse({indicator:'1.1.1.1',service:'Gemini',nodeName:'Gemini AI: Generate Investigation Report',status:429,partial_results:partial});
+ assert.equal(result.status,'error');assert.equal(result.httpStatus,429);assert.deepEqual(result.partial_results,partial);assert.equal(result.ai_investigation,undefined);
 });
 test('VirusTotal rate limit/server and credential failures map to safe HTTP errors',()=>{
  const rate=errorResponse({indicator:'1.1.1.1',service:'VirusTotal',nodeName:'VirusTotal API v3: Query Indicator',status:429});

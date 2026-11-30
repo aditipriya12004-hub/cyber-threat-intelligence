@@ -6,7 +6,7 @@
 
 This project implements a local n8n workflow that accepts a cyber threat indicator, validates and classifies it, enriches it with VirusTotal API v3, computes a deterministic severity, and requests a structured investigation from Google's Gemini API. It returns JSON through a production webhook and provides structured, sanitized error responses if validation or provider calls fail.
 
-**Status: core workflow deployed; AI end-to-end result is not yet verified.** The active workflow and VirusTotal path are verified. Gemini has returned 429 rate/quota errors and 503 temporary availability errors. A saved HTTP 200 response indicates that the success branch and an AI investigation object were returned, but the response body was not captured; its report text and contents cannot be inspected. Later requests did not reproduce that success. Do not claim the AI report is verified or the project fully operational.
+**Status: core workflow was previously deployed; AI end-to-end result is not verified.** The last saved active workflow export and VirusTotal path are verified, but the local n8n server refused connections during this review, so live active status was not rechecked. Gemini has returned 429 rate/quota errors and 503 temporary availability errors. A saved HTTP 200 response indicates that the success branch and an AI investigation object were returned, but the response body was not captured; its report text and contents cannot be inspected. Later requests did not reproduce that success. Do not claim the AI report is verified or the project fully operational.
 
 ## Objectives
 
@@ -59,7 +59,7 @@ Severity is deterministic and derived from VirusTotal counts. Current code maps 
 - Primary: `gemini-3.8-flash:generateContent`, POST.
 - Fallback: `gemini-3.6-flash:generateContent`, POST.
 - Both nodes refer to the existing Gemini Header Auth credential reference. The actual secret and credential header value were not read. The exported workflow can verify the credential reference, but not the credential's configured header name.
-- Current exported timeout is 45 seconds per HTTP attempt. The primary makes a single request; HTTP 429 stops immediately without another primary or fallback call. Temporary 5xx/network timeout errors may take one fallback model request after five seconds. Fallback has no retries. Gemini failures are returned as errors, never as success reports. This avoids spending more quota on a rate-limited request while retaining one bounded recovery attempt for temporary availability errors.
+- Current saved active export uses a 45-second timeout per HTTP attempt. The primary makes a single request; HTTP 429 stops immediately without another primary or fallback call. Temporary 5xx/network timeout errors may take one fallback model request after five seconds. Fallback has no retries. The inactive deployment candidate additionally classifies numeric n8n transport status 120 as a timeout and is covered by offline tests; it was not applied to the live workflow because n8n was unreachable during this review. Gemini failures are returned as errors, never as success reports.
 - Saved provider errors include HTTP 429 `GEMINI_RATE_LIMITED` / upstream 429 and HTTP 503 `GEMINI_UNAVAILABLE` / upstream 503. Google's model pages list both configured models as stable. The saved 429 response does not include enough quota detail to identify whether it is RPM, TPM, RPD, spend-based limit, or another project restriction. A 503 is separate temporary provider unavailability.
 - Repeated tests while the quota is unknown are not recommended. A webhook may make one primary request and, for temporary 5xx/network failures only, one fallback request. Do not increase retries or change models blindly.
 
@@ -71,7 +71,7 @@ Severity is deterministic and derived from VirusTotal counts. Current code maps 
 
 Command: `node --test test_cti_workflow_local.js`
 
-Latest run: **31 passed, 0 failed, 0 skipped**. Output is saved in `cti_offline_regression_2026-12-01.log`. Coverage includes URL/IP/domain/hash validation, private/reserved/local blocking, single VirusTotal lookup, error/success graph wiring, bounded retry/fallback structure, prompt/credential reference equality, HTTP error mapping, report parsing/assembly, statistics extraction, and severity behavior. These are offline logic tests, not live provider calls.
+Latest run: **32 passed, 0 failed, 0 skipped**. Output is saved in `cti_offline_regression_2026-12-01.log`. Coverage includes URL/IP/domain/hash validation, private/reserved/local blocking, single VirusTotal lookup, error/success graph wiring, bounded retry/fallback structure, status-120 timeout classification, partial-result error responses, prompt/credential reference equality, HTTP error mapping, report parsing/assembly, statistics extraction, and severity behavior. These are offline logic tests, not live provider calls.
 
 ### Live validation and VirusTotal
 
@@ -79,9 +79,9 @@ Evidence files contain sanitized results from actual production webhook executio
 
 | Indicator | VirusTotal counts | Severity | Gemini/webhook outcome |
 |---|---|---|---|
-| `https://www.cloudflare.com/` | 0 malicious, 0 suspicious, 60 harmless, 33 undetected (93 total) | LOW, 1 | HTTP 503 / `GEMINI_UNAVAILABLE`; no report |
-| EICAR SHA-256 `275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f` | 65 malicious, 0 suspicious, 0 harmless, 2 undetected (67 total) | CRITICAL, 10 | HTTP 503 / `GEMINI_UNAVAILABLE`; no report |
-| Google Safe Browsing test URL `http://testsafebrowsing.appspot.com/s/phishing.html` | 11 malicious, 2 suspicious, 47 harmless, 33 undetected (93 total) | CRITICAL, 10 | HTTP 503 / `GEMINI_UNAVAILABLE`; no report |
+| `https://www.cloudflare.com/` | 0 malicious, 0 suspicious, 60 harmless, 33 undetected (93 total) | LOW, 1 | Saved webhook HTTP 503 / `GEMINI_UNAVAILABLE`; upstream was recorded as 429; no report |
+| EICAR SHA-256 `275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f` | 65 malicious, 0 suspicious, 0 harmless, 2 undetected (67 total) | CRITICAL, 10 | Saved webhook HTTP 503 / `GEMINI_UNAVAILABLE`; upstream was recorded as 429; no report |
+| Google Safe Browsing test URL `http://testsafebrowsing.appspot.com/s/phishing.html` | 11 malicious, 2 suspicious, 47 harmless, 33 undetected (93 total) | CRITICAL, 10 | Saved webhook HTTP 503 / `GEMINI_UNAVAILABLE`; upstream was recorded as 429; no report |
 | `1.1.1.1` | 1 malicious, 0 suspicious, 57 harmless, 34 undetected (92 total) | MEDIUM, 5 | Latest detailed result: HTTP 429 / `GEMINI_RATE_LIMITED`; no report |
 
 Validation evidence:
@@ -90,7 +90,7 @@ Validation evidence:
 - `10.0.0.1` returned HTTP 400 `BLOCKED_PRIVATE_OR_RESERVED_DESTINATION`.
 - Offline suite also covers other private/reserved IPs, local hostnames, valid public indicators, and malformed domains.
 
-A saved `1.1.1.1` probe (`cti_partial_results_probe_2026-12-01.json`) records HTTP 200, `status: success`, and `reportPresent: true`. The matching sanitized n8n event trace (execution 76) shows `Assemble Final Report` and `Respond: Success (200)` completed. **The response body was not retained.** Therefore, that HTTP 200 does not verify the report's actual text, its non-placeholder nature, VirusTotal counts, severity, confidence, or required fields together. A later bounded request returned HTTP 429 with VirusTotal statistics and severity but no Gemini report.
+A saved `1.1.1.1` probe (`cti_partial_results_probe_2026-12-01.json`) records HTTP 200, `status: success`, and `reportPresent: true`. The matching sanitized n8n event trace (execution 76) shows `Assemble Final Report` and `Respond: Success (200)` completed. **The response body was not retained.** Therefore, that HTTP 200 does not verify the report's actual text, its non-placeholder nature, VirusTotal counts, severity, confidence, or required fields together. A later request returned HTTP 429 with VirusTotal statistics and severity but no Gemini report. Older saved enrichment records wrapped provider 429s as webhook 503s; the current Error Handler code maps an upstream 429 to HTTP 429 in offline tests.
 
 ### Screenshots for academic submission
 
