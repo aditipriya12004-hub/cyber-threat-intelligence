@@ -1,0 +1,34 @@
+{
+  "checkedAt": "2026-12-01",
+  "n8nVersion": "2.49.8",
+  "deployment": {
+    "method": "installed n8n CLI import followed by publish:workflow",
+    "workflowId": "GM0ALrohVXA9C7ZV",
+    "active": true,
+    "nodes": 16,
+    "connectionSources": 14,
+    "webhookPath": "threat-intel",
+    "credentialReferencesPreserved": true,
+    "virusTotalCredentialValueChanged": false,
+    "geminiCredentialValueChanged": false,
+    "backup": "cyber_threat_intelligence_workflow_LIVE_BACKUP_pre_final_deploy_2026-12-01.json"
+  },
+  "liveWebhookCheck": {
+    "indicator": "not-an-indicator",
+    "httpStatus": 400,
+    "status": "error",
+    "service": "validation",
+    "errorCode": "INVALID_INDICATOR",
+    "message": "The supplied indicator is not a supported public IP, domain, HTTP(S) URL, or file hash.",
+    "providersInvoked": false
+  },
+  "providerTests": {
+    "virusTotal": "not run during final deployment verification",
+    "gemini": "not run; quota unresolved",
+    "aiReport": "not verified"
+  },
+  "offlineSuite": {
+    "command": "node --test test_cti_workflow_local.js",
+    "result": "32 passed, 0 failed"
+  }
+}

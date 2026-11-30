@@ -6,7 +6,7 @@
 
 This project implements a local n8n workflow that accepts a cyber threat indicator, validates and classifies it, enriches it with VirusTotal API v3, computes a deterministic severity, and requests a structured investigation from Google's Gemini API. It returns JSON through a production webhook and provides structured, sanitized error responses if validation or provider calls fail.
 
-**Status: core workflow was previously deployed; AI end-to-end result is not verified.** The last saved active workflow export and VirusTotal path are verified, but the local n8n server refused connections during this review, so live active status was not rechecked. Gemini has returned 429 rate/quota errors and 503 temporary availability errors. A saved HTTP 200 response indicates that the success branch and an AI investigation object were returned, but the response body was not captured; its report text and contents cannot be inspected. Later requests did not reproduce that success. Do not claim the AI report is verified or the project fully operational.
+**Status: repaired workflow deployed and active; AI end-to-end result is not verified.** The n8n CLI exported the published workflow after deployment and confirmed its ID, active state, nodes, connections, webhook path, and credential references. The production route returned a validation HTTP 400 for malformed input. Gemini has returned 429 rate/quota errors and 503 temporary availability errors. A saved HTTP 200 response indicates that the success branch and an AI investigation object were returned, but the response body was not captured; its report text and contents cannot be inspected. Do not claim the AI report is verified or the project fully operational.
 
 ## Objectives
 
@@ -59,7 +59,7 @@ Severity is deterministic and derived from VirusTotal counts. Current code maps 
 - Primary: `gemini-3.8-flash:generateContent`, POST.
 - Fallback: `gemini-3.6-flash:generateContent`, POST.
 - Both nodes refer to the existing Gemini Header Auth credential reference. The actual secret and credential header value were not read. The exported workflow can verify the credential reference, but not the credential's configured header name.
-- Current saved active export uses a 45-second timeout per HTTP attempt. The primary makes a single request; HTTP 429 stops immediately without another primary or fallback call. Temporary 5xx/network timeout errors may take one fallback model request after five seconds. Fallback has no retries. The inactive deployment candidate additionally classifies numeric n8n transport status 120 as a timeout and is covered by offline tests; it was not applied to the live workflow because n8n was unreachable during this review. Gemini failures are returned as errors, never as success reports.
+- Current deployed workflow uses a 45-second timeout per HTTP attempt. The primary makes a single request; HTTP 429 stops immediately without another primary or fallback call. Temporary 5xx/network timeout errors, including numeric n8n transport status 120, may take one fallback model request after five seconds. Fallback has no retries. Gemini failures are returned as errors, never as success reports.
 - Saved provider errors include HTTP 429 `GEMINI_RATE_LIMITED` / upstream 429 and HTTP 503 `GEMINI_UNAVAILABLE` / upstream 503. Google's model pages list both configured models as stable. The saved 429 response does not include enough quota detail to identify whether it is RPM, TPM, RPD, spend-based limit, or another project restriction. A 503 is separate temporary provider unavailability.
 - Repeated tests while the quota is unknown are not recommended. A webhook may make one primary request and, for temporary 5xx/network failures only, one fallback request. Do not increase retries or change models blindly.
 
@@ -72,6 +72,10 @@ Severity is deterministic and derived from VirusTotal counts. Current code maps 
 Command: `node --test test_cti_workflow_local.js`
 
 Latest run: **32 passed, 0 failed, 0 skipped**. Output is saved in `cti_offline_regression_2026-12-01.log`. Coverage includes URL/IP/domain/hash validation, private/reserved/local blocking, single VirusTotal lookup, error/success graph wiring, bounded retry/fallback structure, status-120 timeout classification, partial-result error responses, prompt/credential reference equality, HTTP error mapping, report parsing/assembly, statistics extraction, and severity behavior. These are offline logic tests, not live provider calls.
+
+After deployment, a production request using `{"indicator":"not-an-indicator"}` returned HTTP 400 with `status: error`, `service: validation`, and `code: INVALID_INDICATOR`. The request was rejected before VirusTotal or Gemini. It verifies webhook registration and malformed-input handling, not provider integration.
+
+The sanitized deployment verification is saved in `cti_final_deployment_evidence_2026-12-01.json`; the full current active export is `cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json`. The fresh pre-deployment backup remains local and is excluded from Git.
 
 ### Live validation and VirusTotal
 

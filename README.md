@@ -4,12 +4,13 @@ A local n8n workflow that validates an indicator, enriches it with VirusTotal, c
 
 ## Current verified state
 
-- The last saved active workflow export is ID `GM0ALrohVXA9C7ZV`. The local n8n server refused connections during this review, so active status was not rechecked live.
+- The published workflow `GM0ALrohVXA9C7ZV` is active. The n8n CLI published export confirms 16 nodes, the original `threat-intel` path, and preserved credential references.
 - Production webhook path: `POST /webhook/threat-intel`.
 - The exported workflow has 16 nodes and 14 connection sources; all connection targets resolve.
 - VirusTotal enrichment and severity calculation have succeeded in live executions. See `cti_final_enrichment_tests_2026-12-01.json` for real counts.
 - Gemini has returned HTTP 429 rate/quota errors and HTTP 503 temporary-unavailability errors. No Gemini report was verified from the available response bodies. Do not treat the workflow as fully operational until a successful response body is inspected.
 - `node --test test_cti_workflow_local.js`: 32 passed, 0 failed. These are offline tests, not provider tests.
+- After deployment, a production webhook request with `not-an-indicator` returned HTTP 400 `INVALID_INDICATOR` from the validation node. This confirms the route responds and rejects malformed input before any provider call.
 
 The current Gemini primary is `gemini-3.8-flash`; fallback is `gemini-3.6-flash`. Both use the existing Gemini Header Auth credential reference. The primary is configured for one attempt; a 429 stops without retry or fallback, while temporary 5xx/network errors can take one fallback after a five-second wait. Do not add API keys to this repository or the workflow JSON.
 
@@ -77,7 +78,7 @@ node --test test_cti_workflow_local.js
 
 The exact 429 sub-limit is not in the sanitized saved error. Check the correct project in [AI Studio Rate Limits](https://aistudio.google.com/rate-limit?timeRange=last-28-days), [Usage](https://aistudio.google.com/usage), and [Billing](https://aistudio.google.com/billing). Inspect RPM, TPM, RPD, project tier, spend limits, and any billing/prepay status. Avoid repeated webhook calls until quota availability is confirmed: an execution uses one primary request and only uses one fallback for temporary 5xx/network failures.
 
-The inactive deployment candidate classifies numeric n8n transport status `120` as a timeout and routes it through the existing single delayed fallback. This change passed offline regression tests but is not yet applied to the live instance because `localhost:5678` was unreachable during the review.
+The deployed workflow classifies numeric n8n transport status `120` as a timeout and routes it through the existing single delayed fallback. This change passed offline regression tests. No Gemini or VirusTotal request was sent during final deployment verification; provider connectivity and a complete investigation remain unverified.
 
 ## Evidence and workflow files
 
@@ -88,6 +89,7 @@ The inactive deployment candidate classifies numeric n8n transport status `120` 
 - `cti_latest_success_response_evidence_2026-12-01.json`: latest sanitized `1.1.1.1` result.
 - `cti_partial_results_probe_2026-12-01.json`: metadata for the earlier HTTP 200 probe; response body not saved.
 - `cti_offline_regression_2026-12-01.log`: offline test totals.
+- `cti_final_deployment_evidence_2026-12-01.json`: sanitized workflow export checks and live validation-only webhook result.
 - `CTI_PROJECT_FINAL_REPORT.md`: detailed report and academic screenshot checklist.
 
 Local backup exports and intermediate diagnostic snapshots are retained on the originating computer and excluded from Git. They can contain internal workflow structure and credential references, so share them only when needed.
