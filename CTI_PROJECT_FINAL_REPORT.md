@@ -94,6 +94,8 @@ Validation evidence:
 - `10.0.0.1` returned HTTP 400 `BLOCKED_PRIVATE_OR_RESERVED_DESTINATION`.
 - Offline suite also covers other private/reserved IPs, local hostnames, valid public indicators, and malformed domains.
 
+An earlier sanitized diagnostic run (`cti_diagnostic_live_tests_2026-12-01.json`) recorded a legitimate URL timing out with upstream status 120 after about 132 seconds, an EICAR lookup returning upstream 503 after about 118 seconds, and a public IP returning upstream 503 after about 49 seconds. Those old error responses had no severity or detection counts in their payloads. Later enrichment evidence retained VirusTotal partial results; the deployed Error Handler now preserves them on Gemini failures, and that behavior is covered by offline tests. None of these records includes the Google quota metric or detailed quota violation needed to identify the exact 429 limit.
+
 A saved `1.1.1.1` probe (`cti_partial_results_probe_2026-12-01.json`) records HTTP 200, `status: success`, and `reportPresent: true`. The matching sanitized n8n event trace (execution 76) shows `Assemble Final Report` and `Respond: Success (200)` completed. **The response body was not retained.** Therefore, that HTTP 200 does not verify the report's actual text, its non-placeholder nature, VirusTotal counts, severity, confidence, or required fields together. A later request returned HTTP 429 with VirusTotal statistics and severity but no Gemini report. Older saved enrichment records wrapped provider 429s as webhook 503s; the current Error Handler code maps an upstream 429 to HTTP 429 in offline tests.
 
 ### Screenshots for academic submission

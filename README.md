@@ -85,6 +85,7 @@ The deployed workflow classifies numeric n8n transport status `120` as a timeout
 - `cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json`: published active export for reference.
 - `cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.json`: inactive deployment copy.
 - `cti_final_enrichment_tests_2026-12-01.json`: sanitized live VirusTotal and Gemini outcomes.
+- `cti_diagnostic_live_tests_2026-12-01.json`: earlier sanitized timeout/503 diagnostics; those older error payloads did not include VT counts.
 - `cti_final_validation_tests_2026-12-01.json`: live validation outcomes.
 - `cti_latest_success_response_evidence_2026-12-01.json`: latest sanitized `1.1.1.1` result.
 - `cti_partial_results_probe_2026-12-01.json`: metadata for the earlier HTTP 200 probe; response body not saved.
