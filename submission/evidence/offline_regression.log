@@ -1,0 +1,40 @@
+✔ indicator validation: legitimate URL (3.346916ms)
+✔ indicator validation: phishing-shaped URL (0.991917ms)
+✔ indicator validation: invalid URL (0.336541ms)
+✔ indicator validation: public IPv4 (0.173459ms)
+✔ indicator validation: private IPv4 (0.119583ms)
+✔ indicator validation: reserved IPv4 (0.09875ms)
+✔ indicator validation: localhost address (0.103333ms)
+✔ indicator validation: localhost hostname (0.1005ms)
+✔ indicator validation: valid domain (0.194292ms)
+✔ indicator validation: reserved example domain (0.27175ms)
+✔ indicator validation: invalid domain (0.146958ms)
+✔ indicator validation: public IPv6 (0.308ms)
+✔ indicator validation: loopback IPv6 (0.112458ms)
+✔ indicator validation: private IPv6 (0.234375ms)
+✔ indicator validation: reserved file hash (0.115916ms)
+✔ missing indicator is rejected (0.11575ms)
+✔ VirusTotal lookup occurs exactly once and has configured credential preserved (0.925542ms)
+✔ all graph connections resolve; error and success webhooks are connected (0.183625ms)
+✔ Gemini quota failures do not trigger repeated requests; transient failures use one delayed fallback (0.144375ms)
+✔ Gemini primary and fallback use the same prompt and credential (0.127834ms)
+✔ Gemini failure classifier stops on 429, recognizes transport status 120, and falls back for temporary errors only (1.4215ms)
+✔ Gemini failures retain VirusTotal partial results and remain error responses (0.479958ms)
+✔ VirusTotal rate limit/server and credential failures map to safe HTTP errors (0.586875ms)
+✔ Gemini 429 is preserved, 503 is temporary, and invalid credentials are not retried (0.281708ms)
+✔ Gemini report assembly requires valid JSON fields and emits complete report (0.6175ms)
+✔ workflow code nodes all compile; no credential values are embedded (1.345208ms)
+✔ workflow identity and webhook path are preserved (0.052583ms)
+✔ fallback success produces a complete report; total failure returns structured 503 (0.258375ms)
+✔ string and object error payloads preserve the original indicator and redact secrets (0.196167ms)
+✔ VirusTotal statistics extraction maps counts and URL report links (0.383791ms)
+✔ severity calculation is deterministic and reports unknown data honestly (0.25775ms)
+✔ invalid and blocked indicators produce HTTP 400 validation errors (0.190834ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 88.483875

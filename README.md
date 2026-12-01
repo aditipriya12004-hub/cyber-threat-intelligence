@@ -45,6 +45,10 @@ This project has no evidenced custom training dataset, model-training pipeline, 
 
 See [TEAM_SETUP.md](TEAM_SETUP.md) for teammate-specific instructions and safe sharing guidance.
 
+## Academic submission
+
+The curated submission index is [submission/README.md](submission/README.md). The PDF report is in `output/pdf/`, selected sanitized evidence is in `submission/evidence/`, and `submission/screenshots/README.md` lists authentic screenshots still to capture. No screenshots are included because none were present in the project.
+
 ## Run locally
 
 Production endpoint when n8n runs on the same computer:

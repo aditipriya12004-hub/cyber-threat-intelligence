@@ -1,0 +1,20 @@
+{
+  "testedAt": "2026-11-30T21:03:23.672Z",
+  "workflowId": "GM0ALrohVXA9C7ZV",
+  "tests": [
+    {
+      "test": "invalid_url",
+      "indicator": "javascript:alert(1)",
+      "httpStatus": 400,
+      "errorCode": "INVALID_INDICATOR",
+      "pass": true
+    },
+    {
+      "test": "blocked_private_ip",
+      "indicator": "10.0.0.1",
+      "httpStatus": 400,
+      "errorCode": "BLOCKED_PRIVATE_OR_RESERVED_DESTINATION",
+      "pass": true
+    }
+  ]
+}

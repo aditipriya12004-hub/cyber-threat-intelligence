@@ -54,6 +54,14 @@ The repository contains no evidenced custom training dataset, training pipeline,
 
 Severity is deterministic and derived from VirusTotal counts. Current code maps counts into UNKNOWN, LOW, MEDIUM, HIGH, or CRITICAL with a numeric score and explanation. Offline tests verify representative thresholds. Live examples below report the exact observed values; an indicator's result is not generalized to other times or sources.
 
+## Confidence handling
+
+Confidence is a separate field produced by Gemini in its structured report; it is not inferred from the VirusTotal severity score. The report assembler accepts only `LOW`, `MEDIUM`, or `HIGH` confidence and rejects missing or invalid confidence as a report-generation failure. Error responses do not contain a confidence value. In the latest `1.1.1.1` live test, Gemini returned 429 before generating a report, so confidence was unavailable and is not fabricated.
+
+## Error handling and partial results
+
+Malformed or unsupported indicators receive HTTP 400. VirusTotal and Gemini failures are returned as structured errors with sanitized messages and no raw credential/provider body. Gemini HTTP 429 is returned as `GEMINI_RATE_LIMITED` and does not trigger a retry or fallback. Temporary 5xx/network timeouts may make one fallback request after five seconds; if that fails, the webhook returns an error. When VirusTotal enrichment completed first, its detection statistics and calculated severity are retained in `partial_results`. This is an incomplete investigation, not a success response, and contains no substitute AI report.
+
 ## Gemini models, retries, and current blocker
 
 - Primary: `gemini-3.8-flash:generateContent`, POST.

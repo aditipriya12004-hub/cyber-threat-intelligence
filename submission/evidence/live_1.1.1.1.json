@@ -1,0 +1,64 @@
+{
+  "capturedAt": "2026-12-01T00:06:23.016Z",
+  "workflowId": "GM0ALrohVXA9C7ZV",
+  "webhook": "http://localhost:5678/webhook/threat-intel",
+  "test": {
+    "indicator": "1.1.1.1",
+    "productionRequests": 1,
+    "httpStatus": 429,
+    "elapsedSeconds": 1.7598
+  },
+  "credentialReferences": {
+    "virusTotal": "Header Auth account",
+    "geminiPrimaryAndFallback": "Header Auth account 2",
+    "secretValuesRead": false
+  },
+  "workflow": {
+    "active": true,
+    "exportMatchesRepository": true,
+    "modelPrimary": "gemini-3.8-flash",
+    "modelFallback": "gemini-3.6-flash",
+    "primaryRetryDisabled": true,
+    "fallbackOn429": false
+  },
+  "actualWebhookResponse": {
+    "status": "error",
+    "timestamp": "2026-12-01T00:06:23.016Z",
+    "indicator": "1.1.1.1",
+    "service": "Gemini",
+    "error": {
+      "message": "Gemini returned a rate or quota limit response. No AI report was generated.",
+      "node": "Gemini AI: Generate Investigation Report",
+      "code": "GEMINI_RATE_LIMITED",
+      "upstream_status": 429
+    },
+    "hint": "Check the Gemini project quota, rate limits, and billing in Google AI Studio.",
+    "httpStatus": 429,
+    "partial_results": {
+      "indicator_type": "ip_address",
+      "detection_statistics": {
+        "malicious": 1,
+        "suspicious": 0,
+        "harmless": 57,
+        "undetected": 34,
+        "timeout": 0,
+        "total": 92,
+        "detection_ratio": "1/92"
+      },
+      "severity": {
+        "level": "MEDIUM",
+        "score": 5,
+        "explanation": "1 malicious and 0 suspicious detections warrant investigation."
+      }
+    }
+  },
+  "verification": {
+    "virusTotalDataPresent": true,
+    "geminiErrorCode": "GEMINI_RATE_LIMITED",
+    "geminiReportGenerated": false,
+    "confidence": null,
+    "fallbackCalled": false,
+    "quotaDetailsInResponse": "No per-metric quota details were returned.",
+    "providerRequestsRepeated": false
+  }
+}
