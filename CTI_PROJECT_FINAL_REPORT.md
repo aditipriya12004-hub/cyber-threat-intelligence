@@ -75,7 +75,9 @@ Latest run: **32 passed, 0 failed, 0 skipped**. Output is saved in `cti_offline_
 
 After deployment, a production request using `{"indicator":"not-an-indicator"}` returned HTTP 400 with `status: error`, `service: validation`, and `code: INVALID_INDICATOR`. The request was rejected before VirusTotal or Gemini. It verifies webhook registration and malformed-input handling, not provider integration.
 
-The sanitized deployment verification is saved in `cti_final_deployment_evidence_2026-12-01.json`; the full current active export is `cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json`. The fresh pre-deployment backup remains local and is excluded from Git.
+On 1 December 2026, one production request for `1.1.1.1` returned HTTP 429 `GEMINI_RATE_LIMITED` from the primary Gemini node. The response contained genuine VirusTotal partial results: 1 malicious, 0 suspicious, 57 harmless, and 34 undetected (92 total); severity MEDIUM, score 5. The workflow returned `status: error`, made no fallback request for the 429, and produced no Gemini report or confidence value. This verifies the live VirusTotal enrichment, Gemini rate-limit error handling, partial-result preservation, and final error response. It does not verify a successful AI investigation. The complete sanitized response is saved in `cti_final_live_test_1.1.1.1_2026-12-01.json`.
+
+The sanitized deployment verification is saved in `cti_final_deployment_evidence_2026-12-01.json`; the full current active export is `cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json`. The fresh pre-deployment backup remains local and is excluded from Git. Post-test published export still matches the committed active export.
 
 ### Live validation and VirusTotal
 

@@ -11,6 +11,7 @@ A local n8n workflow that validates an indicator, enriches it with VirusTotal, c
 - Gemini has returned HTTP 429 rate/quota errors and HTTP 503 temporary-unavailability errors. No Gemini report was verified from the available response bodies. Do not treat the workflow as fully operational until a successful response body is inspected.
 - `node --test test_cti_workflow_local.js`: 32 passed, 0 failed. These are offline tests, not provider tests.
 - After deployment, a production webhook request with `not-an-indicator` returned HTTP 400 `INVALID_INDICATOR` from the validation node. This confirms the route responds and rejects malformed input before any provider call.
+- One production request for `1.1.1.1` returned HTTP 429 `GEMINI_RATE_LIMITED`, but included live VirusTotal counts (1 malicious, 0 suspicious, 57 harmless, 34 undetected) and MEDIUM severity score 5. No Gemini report was generated, and no repeat request was sent. Full sanitized response: `cti_final_live_test_1.1.1.1_2026-12-01.json`.
 
 The current Gemini primary is `gemini-3.8-flash`; fallback is `gemini-3.6-flash`. Both use the existing Gemini Header Auth credential reference. The primary is configured for one attempt; a 429 stops without retry or fallback, while temporary 5xx/network errors can take one fallback after a five-second wait. Do not add API keys to this repository or the workflow JSON.
 
@@ -91,6 +92,7 @@ The deployed workflow classifies numeric n8n transport status `120` as a timeout
 - `cti_partial_results_probe_2026-12-01.json`: metadata for the earlier HTTP 200 probe; response body not saved.
 - `cti_offline_regression_2026-12-01.log`: offline test totals.
 - `cti_final_deployment_evidence_2026-12-01.json`: sanitized workflow export checks and live validation-only webhook result.
+- `cti_final_live_test_1.1.1.1_2026-12-01.json`: one post-deployment provider test, including the full sanitized 429 response and retained VirusTotal data.
 - `CTI_PROJECT_FINAL_REPORT.md`: detailed report and academic screenshot checklist.
 
 Local backup exports and intermediate diagnostic snapshots are retained on the originating computer and excluded from Git. They can contain internal workflow structure and credential references, so share them only when needed.
