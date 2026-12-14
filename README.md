@@ -105,4 +105,31 @@ Local backup exports and intermediate diagnostic snapshots are retained on the o
 
 ## Security
 
-Never commit API keys, n8n credentials, `.env` files, SQLite databases, or raw execution dumps. Do not expose a local n8n server directly to the public internet. Use a private VPN or authenticated SSH tunnel for remote access, with TLS and strong n8n authentication where applicable.
+Never commit API keys, n8n credentials, `.env` files, SQLite databases, or raw execution dumps. Do not expose a local n8n server directly to the public internet. Use a private VPN or authenticated SSH tunnel for remote access, with TLS and strong n8n authentication where applicable.## Latest Testing and Verification
+
+### Successful End-to-End Test
+
+A successful test-mode execution was completed using the indicator `1.1.1.1` on December 14, 2026.
+
+**Verified results:**
+- Webhook received and processed the submitted indicator.
+- Indicator validation and classification completed.
+- VirusTotal API enrichment succeeded.
+- 92 security engines were included in the results:
+  - Malicious: 0
+  - Suspicious: 0
+  - Harmless: 58
+  - Undetected: 34
+- Threat severity was calculated as LOW (2/10).
+- Gemini successfully generated the investigation report.
+- The final JSON response included a summary, threat context, potential impact, five recommended actions, and a confidence level of HIGH.
+
+### Current Verification Status
+
+- **Test-mode end-to-end execution:** Successful.
+- **VirusTotal integration:** Verified.
+- **Gemini AI report generation:** Verified in the successful test.
+- **Production webhook activation:** Pending resolution of a conflicting webhook path.
+- **Offline regression tests:** 34 passed, 0 failed, 0 skipped (as previously recorded).
+
+The successful test demonstrates that the main analysis pipeline can execute end to end. Production activation should be verified separately before describing the workflow as fully deployed.
