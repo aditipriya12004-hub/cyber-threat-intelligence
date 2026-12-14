@@ -132,4 +132,159 @@ A successful test-mode execution was completed using the indicator `1.1.1.1` on 
 - **Production webhook activation:** Pending resolution of a conflicting webhook path.
 - **Offline regression tests:** 34 passed, 0 failed, 0 skipped (as previously recorded).
 
-The successful test demonstrates that the main analysis pipeline can execute end to end. Production activation should be verified separately before describing the workflow as fully deployed.
+The successful test demonstrates that the main analysis pipeline can execute end to end. Production activation should be verified separately before describing the workflow as fully deployed.# 🛡️ AI Cyber Threat Intelligence Agent
+
+An automated Cyber Threat Intelligence (CTI) investigation system built using **n8n, VirusTotal API v3, and Google Gemini**.
+
+The project automates the process of receiving Indicators of Compromise (IOCs), validating them, collecting threat intelligence, calculating severity, and generating AI-assisted investigation reports.
+
+---
+
+## 📌 Project Overview
+
+Cybersecurity analysts often need to investigate suspicious IP addresses, URLs, domains, and file hashes using multiple threat intelligence sources.
+
+This project provides an automated workflow that:
+
+1. Receives an indicator through a webhook.
+2. Validates and classifies the indicator.
+3. Queries VirusTotal for threat intelligence.
+4. Extracts detection statistics and metadata.
+5. Calculates a threat severity score.
+6. Sends the collected information to Google Gemini.
+7. Generates a structured cyber threat investigation report in JSON format.
+
+## ✨ Key Features
+
+- **IOC Validation:** Validates and classifies submitted indicators.
+- **VirusTotal Integration:** Retrieves threat detection statistics from VirusTotal API v3.
+- **Threat Severity Assessment:** Calculates a risk score based on detection statistics.
+- **AI Investigation:** Uses Google Gemini to generate structured investigation reports.
+- **Automated Workflow:** Connects all investigation stages using n8n.
+- **Error Handling:** Handles invalid indicators and external service failures.
+- **JSON Output:** Returns structured investigation results.
+
+## 🏗️ System Architecture
+
+```text
+             USER / SECURITY ANALYST
+                       |
+                       v
+               WEBHOOK TRIGGER
+                       |
+                       v
+             INDICATOR VALIDATION
+                       |
+                       v
+              VIRUSTOTAL API v3
+                       |
+                       v
+            EXTRACT DETECTION DATA
+                       |
+                       v
+             THREAT SEVERITY SCORE
+                       |
+                       v
+               BUILD AI PROMPT
+                       |
+                       v
+                 GOOGLE GEMINI
+                       |
+                       v
+             AI INVESTIGATION REPORT
+                       |
+                       v
+               FINAL JSON RESPONSE
+```
+
+An error-handling branch manages validation and external service failures.
+
+## 🧰 Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| n8n | Workflow automation |
+| JavaScript | Data processing and severity calculation |
+| VirusTotal API v3 | Threat intelligence enrichment |
+| Google Gemini API | AI-assisted investigation |
+| JSON | Structured request and response format |
+| Node.js | Local runtime environment |
+
+## 🔄 Workflow Components
+
+| Component | Function |
+|---|---|
+| Webhook: Receive Indicator | Receives the submitted IOC |
+| Validate and Classify Indicator | Checks and identifies the IOC type |
+| VirusTotal API v3 | Queries the indicator |
+| Extract Detection Statistics | Extracts security engine results |
+| Calculate Threat Severity | Calculates risk level and score |
+| Build Gemini AI Prompt | Prepares investigation context |
+| Gemini AI | Generates the investigation report |
+| Assemble Final Report | Combines the analysis |
+| Respond: Success / Error | Returns the result |
+
+## 📸 Project Screenshots
+
+Screenshots demonstrating the workflow and test results are provided below.
+
+### 1. Complete n8n Workflow
+
+![Workflow Architecture](docs/screenshots/workflow-architecture.png)
+
+### 2. VirusTotal Analysis
+
+![VirusTotal Analysis](docs/screenshots/virustotal-analysis.png)
+
+### 3. Gemini Investigation Report
+
+![Gemini Investigation Report](docs/screenshots/gemini-investigation-report.png)
+
+### 4. Successful JSON Response
+
+![Successful JSON Response](docs/screenshots/successful-json-response.png)
+
+## 🧪 Successful Test Execution
+
+A successful test-mode webhook execution was performed using the indicator:
+
+`1.1.1.1`
+
+**VirusTotal Results:**
+
+| Metric | Result |
+|---|---:|
+| Malicious | 0 |
+| Suspicious | 0 |
+| Harmless | 58 |
+| Undetected | 34 |
+| Total engines | 92 |
+| Detection ratio | 0/92 |
+
+**Severity Assessment:**
+
+- Severity: LOW
+- Score: 2/10
+- ASN: AS13335
+- AS Owner: Cloudflare, Inc.
+
+**Gemini Investigation:**
+
+The Gemini API successfully generated:
+
+- Threat summary
+- Threat context
+- Potential impact
+- Five recommended defensive actions
+- Confidence level: HIGH
+
+The final workflow returned a successful JSON response.
+
+## ⚙️ Installation and Execution
+
+### Prerequisites
+
+- Node.js
+- n8n
+- VirusTotal API key
+
