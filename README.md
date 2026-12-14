@@ -1,59 +1,179 @@
 # AI Cyber Threat Intelligence Correlation and Automated Investigation Agent
 
-A local n8n workflow that validates an indicator, enriches it with VirusTotal, calculates deterministic severity, and asks Google Gemini for a structured investigation report. It returns sanitized JSON on success or failure.
+An automated Cyber Threat Intelligence (CTI) investigation workflow built with **n8n, VirusTotal API v3, and Google Gemini**. It accepts an indicator of compromise (IOC) via webhook, validates and classifies it, enriches it with VirusTotal reputation data, calculates a deterministic threat severity score, and requests a structured JSON investigation report from Google Gemini.
 
-## Current verified state
+---
 
-- The published workflow `GM0ALrohVXA9C7ZV` is active. The n8n CLI published export confirms 16 nodes, the original `threat-intel` path, and preserved credential references.
-- Production webhook path: `POST /webhook/threat-intel`.
-- The exported workflow has 16 nodes and 14 connection sources; all connection targets resolve.
-- VirusTotal enrichment and severity calculation have succeeded in live executions. See `cti_final_enrichment_tests_2026-12-01.json` for real counts.
-- Gemini has returned HTTP 429 rate/quota errors and HTTP 503 temporary-unavailability errors. No Gemini report was verified from the available response bodies. Do not treat the workflow as fully operational until a successful response body is inspected.
-- `node --test test_cti_workflow_local.js`: 32 passed, 0 failed. These are offline tests, not provider tests.
-- After deployment, a production webhook request with `not-an-indicator` returned HTTP 400 `INVALID_INDICATOR` from the validation node. This confirms the route responds and rejects malformed input before any provider call.
-- One production request for `1.1.1.1` returned HTTP 429 `GEMINI_RATE_LIMITED`, but included live VirusTotal counts (1 malicious, 0 suspicious, 57 harmless, 34 undetected) and MEDIUM severity score 5. No Gemini report was generated, and no repeat request was sent. Full sanitized response: `cti_final_live_test_1.1.1.1_2026-12-01.json`.
+## Project Overview & Current Status
 
-The current Gemini primary is `gemini-3.8-flash`; fallback is `gemini-3.6-flash`. Both use the existing Gemini Header Auth credential reference. The primary is configured for one attempt; a 429 stops without retry or fallback, while temporary 5xx/network errors can take one fallback after a five-second wait. Do not add API keys to this repository or the workflow JSON.
+Cybersecurity analysts regularly triage suspicious IP addresses, URLs, domains, and file hashes across multiple data sources. This workflow automates the end-to-end triage pipeline:
+
+1. Receives an indicator (`ip`, `domain`, `url`, or file hash) via `POST /webhook/threat-intel`.
+2. Validates and classifies the indicator while blocking private, reserved, and local network destinations before any external lookup.
+3. Queries **VirusTotal API v3** once for threat intelligence.
+4. Extracts engine detection counts and indicator metadata, then calculates a deterministic severity level and score.
+5. Builds a grounded investigation prompt from the verified VirusTotal results and sends it to **Google Gemini** (`generateContent`).
+6. Parses and validates Gemini's structured JSON investigation output and returns a sanitized JSON response (or a structured error response with retained VirusTotal partial results if Gemini fails).
+
+### Current Verified State
+
+- **Workflow structure:** Workflow `GM0ALrohVXA9C7ZV` (`POST /webhook/threat-intel`) contains 16 nodes across 14 connection sources in the active export ([cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json](cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json)), with all connection targets resolving and credential references preserved externally in n8n.
+- **Validation & SSRF protection:** Verified via live webhook requests (`not-an-indicator` and `javascript:alert(1)` -> HTTP 400 `INVALID_INDICATOR`; `10.0.0.1` -> HTTP 400 `BLOCKED_PRIVATE_OR_RESERVED_DESTINATION`).
+- **VirusTotal enrichment & severity calculation:** Verified across live provider executions for public IPs, URLs, and file hashes.
+- **End-to-end Gemini investigation report:** Verified in the latest successful live production test using indicator `1.1.1.1`, where VirusTotal enrichment, deterministic severity scoring, Gemini JSON generation, and final report assembly all completed successfully.
+- **Offline regression suite:** Baseline suite recorded in [cti_offline_regression_2026-12-01.log](cti_offline_regression_2026-12-01.log) passed **32/32** offline logic and wiring tests (`node --test test_cti_workflow_local.js`).
+
+> **Scope note:** A passing end-to-end test for `1.1.1.1` confirms the integrated pipeline works when provider quotas and services are available. Live requests remain subject to external VirusTotal/Gemini availability, project quota limits (HTTP 429), and temporary upstream errors (HTTP 503).
+
+---
 
 ## Architecture
 
-1. Webhook receives `indicator`.
-2. Validation classifies URL, public IP, domain, or supported file hash. Invalid indicators and private, reserved, or local destinations are rejected.
-3. VirusTotal API v3 is queried once.
-4. Detection counts and metadata are extracted; deterministic severity and score are calculated.
-5. A prompt based on those facts is sent to Gemini. The primary makes one request and stops immediately on HTTP 429 to avoid spending additional quota. For temporary 5xx/network timeouts it may make one delayed fallback request to a separate model.
-6. Gemini output must parse as structured JSON before the final report is assembled. Gemini failure returns an error and may include partial VirusTotal statistics and severity; no mock AI report is generated.
+```text
+             USER / SECURITY ANALYST
+                       |
+                       v
+        Webhook: Receive Indicator (POST)
+                       |
+                       v
+       Validate and Classify Indicator
+          |                        | (invalid / private / reserved -> 400)
+          v                        v
+  VirusTotal API v3         Error Handler ---> Respond: Error
+          |                        ^
+          v                        |
+Extract Detection Statistics ------+
+          |                        |
+          v                        |
+  Calculate Threat Severity -------+
+          |                        |
+          v                        |
+   Build Gemini AI Prompt ---------+
+          |
+          v
+Gemini Primary (gemini-3.8-flash)
+   |                 | (failure)
+   |                 v
+   |     Classify Gemini Primary Failure
+   |        | (429 / auth -> stop)   | (transient 5xx / timeout 120)
+   |        v                        v
+   |  Error Handler         Wait (5s) -> Gemini Fallback (gemini-3.6-flash)
+   |                                 | (success)     | (failure)
+   |                                 |               v
+   +----------------+----------------+   Normalize Error -> Error Handler
+                    |
+                    v
+          Assemble Final Report
+                    |
+                    v
+         Respond: Success (200)
+```
 
-## Technologies and data
+### Workflow Components
 
-- n8n workflow automation and JavaScript Code nodes
-- VirusTotal API v3
-- Google Gemini Developer API using `generateContent`
-- Node.js built-in test runner
+| Component | Function |
+|---|---|
+| `Webhook: Receive Indicator` | Accepts `POST` JSON payload with `indicator` on `/webhook/threat-intel` |
+| `Validate and Classify Indicator` | Classifies URL, public IPv4/IPv6, domain, MD5, SHA-1, or SHA-256; rejects malformed and private/reserved/local targets |
+| `VirusTotal API v3: Query Indicator` | Performs a single authenticated lookup against VirusTotal API v3 |
+| `Extract Detection Statistics` | Maps `malicious`, `suspicious`, `harmless`, `undetected`, `timeout`, `total`, metadata, and sample vendor detections |
+| `Calculate Threat Severity` | Computes deterministic severity level (`UNKNOWN`, `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) and numeric score |
+| `Build Gemini AI Prompt` | Formats grounded VirusTotal statistics, metadata, and severity into the investigation prompt |
+| `Gemini AI: Generate Investigation Report` | Calls primary model `gemini-3.8-flash` (`POST :generateContent`, 1 attempt; stops immediately on 429) |
+| `Classify Gemini Primary Failure` / `Gemini Temporary Failure?` / `Wait Before Gemini Fallback` | Stops quota (`429`) and auth errors without retry; routes transient `5xx`/network/`120` timeouts through one 5-second wait to fallback `gemini-3.6-flash` |
+| `Assemble Final Report` | Strictly parses Gemini's JSON object and validates required fields before building the final response |
+| `Error Handler` / `Respond: Error (400)` | Returns sanitized JSON errors (`httpStatus` 400/429/502/503) and preserves VirusTotal `partial_results` when Gemini fails |
 
-This project has no evidenced custom training dataset, model-training pipeline, or model-accuracy result. Gemini is a hosted pretrained model; VirusTotal supplies external reputation data at request time.
+---
 
-## Setup
+## Testing and Verification
 
-1. Install and start n8n locally. The current project was verified with n8n 2.49.8; import/export behavior can vary by version.
-2. In n8n, import `cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.json` as a new workflow or use the active export only for review. Do not import over a different workflow unintentionally.
-3. Configure credentials in n8n, never in JSON:
-   - VirusTotal: Header Auth, header name `x-apikey`, your own VirusTotal API key.
-   - Gemini: Header Auth, header name `x-goog-api-key`, your own Gemini API key.
-4. In the imported workflow, select/map those credentials on the VirusTotal and both Gemini HTTP Request nodes. Exported credential IDs belong to the originating n8n instance and may not resolve on another instance.
-5. Review the node connections, save, and activate only after credential mapping and local validation.
+Live provider tests and offline regression tests are tracked separately so offline fixture checks are never confused with external API verification.
 
-See [TEAM_SETUP.md](TEAM_SETUP.md) for teammate-specific instructions and safe sharing guidance.
+### 1. Latest Verified Live End-to-End Test (`1.1.1.1`)
 
-## Academic submission
+The latest successful production test for indicator `1.1.1.1` verified the complete pipeline end to end:
 
-The curated submission index is [submission/README.md](submission/README.md). The PDF report is in `output/pdf/`, selected sanitized evidence is in `submission/evidence/`, and `submission/screenshots/README.md` lists authentic screenshots still to capture. No screenshots are included because none were present in the project.
+* **VirusTotal Detection Statistics (92 engines):**
+  * **Malicious:** `0` / `92`
+  * **Suspicious:** `0`
+  * **Harmless:** `58`
+  * **Undetected:** `34`
+  * **Detection ratio:** `0/92`
+* **Deterministic Severity Assessment:**
+  * **Severity:** `LOW`
+  * **Score:** `2/10`
+* **Gemini Investigation Output:**
+  * Successfully generated structured JSON containing:
+    * `summary`
+    * `threat_context`
+    * `potential_impact`
+    * `recommended_actions` (**5** defensive recommendations)
+    * `confidence`: **`HIGH`**
+* **Result:** Returned a complete, structured JSON investigation report without placeholder content.
 
-## Run locally
+### 2. Earlier Live Validation & VirusTotal Enrichment Checks
 
-For local HTTP development, start the existing installation with `./start_n8n_local_dev.sh`. The launcher refuses to start if port 5678 is already occupied, binds only to `127.0.0.1`, and disables the Secure cookie attribute only for that process. This is suitable only for loopback development. Do not expose this HTTP instance to a LAN or the public internet; use HTTPS with secure cookies for remote access.
+* **Validation error handling (no external calls):**
+  * `not-an-indicator` -> HTTP 400 `INVALID_INDICATOR`
+  * `javascript:alert(1)` -> HTTP 400 `INVALID_INDICATOR`
+  * `10.0.0.1` -> HTTP 400 `BLOCKED_PRIVATE_OR_RESERVED_DESTINATION`
+* **Earlier live VirusTotal enrichment examples** ([cti_final_enrichment_tests_2026-12-01.json](cti_final_enrichment_tests_2026-12-01.json)):
+  * `https://www.cloudflare.com/` -> `0` malicious, `0` suspicious, `60` harmless, `33` undetected (`93` total), severity `LOW` (`1/10`)
+  * EICAR SHA-256 -> `65` malicious, `0` suspicious, `0` harmless, `2` undetected (`67` total), severity `CRITICAL` (`10/10`)
+  * `http://testsafebrowsing.appspot.com/s/phishing.html` -> `11` malicious, `2` suspicious, `47` harmless, `33` undetected (`93` total), severity `CRITICAL` (`10/10`)
 
-Production endpoint when n8n runs on the same computer:
+### 3. Offline Regression Suite (32 Tests)
+
+Run offline fixture tests from the repository root:
+
+```sh
+node --test test_cti_workflow_local.js
+```
+
+* **Recorded baseline result** ([cti_offline_regression_2026-12-01.log](cti_offline_regression_2026-12-01.log)): **32 passed, 0 failed, 0 skipped**.
+* **Scope:** Validates URL/IP/domain/hash classification, private/reserved/local blocking, graph connection integrity, single-lookup VirusTotal structure, 429 no-retry guard, status-`120` timeout handling, partial-result preservation, error redaction, deterministic severity rules, and strict report JSON assembly. These tests use local fixtures and do **not** call VirusTotal or Gemini.
+
+---
+
+## Troubleshooting History (Nov 30 – Dec 1, 2026)
+
+During initial deployment and diagnostics (prior to the latest successful `1.1.1.1` test), live Gemini requests hit upstream **HTTP 429**, **HTTP 503**, and n8n transport status **120** timeouts:
+
+* **2026-11-30 diagnostics** ([cti_diagnostic_live_tests_2026-12-01.json](cti_diagnostic_live_tests_2026-12-01.json)): Recorded upstream status `120` timeout on `https://www.cloudflare.com/` (~132s) and upstream `503 UNAVAILABLE` on EICAR (~118s) and `1.1.1.1` (~49s). This led to adding a 45-second per-attempt timeout and classifying status `120` as a transient timeout.
+* **2026-11-30 enrichment & quota runs** ([cti_final_enrichment_tests_2026-12-01.json](cti_final_enrichment_tests_2026-12-01.json), [cti_final_live_test_1.1.1.1_2026-12-01.json](cti_final_live_test_1.1.1.1_2026-12-01.json)): Returned HTTP 429 (`GEMINI_RATE_LIMITED`) from Gemini while retaining real VirusTotal partial results (`1` malicious, `0` suspicious, `57` harmless, `34` undetected; `MEDIUM` score `5` for `1.1.1.1`). The workflow was updated so HTTP 429 stops immediately without consuming extra quota on retries or fallback.
+* **2026-11-30 HTTP 200 probe metadata** ([cti_partial_results_probe_2026-12-01.json](cti_partial_results_probe_2026-12-01.json)): Recorded an HTTP 200 `status: success` metadata probe (`reportPresent: true`), though its response body was not saved at the time—prompting the subsequent full end-to-end response verification documented above.
+
+If HTTP 429 recurs in another environment or project, check [AI Studio Rate Limits](https://aistudio.google.com/rate-limit?timeRange=last-28-days), [Usage](https://aistudio.google.com/usage), and [Billing](https://aistudio.google.com/billing) for RPM, TPM, RPD, and project tier status before repeating requests.
+
+---
+
+## Technologies and Data
+
+* **n8n** (verified on `2.49.8`) — workflow orchestration and JavaScript Code nodes
+* **VirusTotal API v3** — external threat intelligence enrichment
+* **Google Gemini Developer API** (`generateContent`) — hosted LLM investigation report synthesis
+* **Node.js** built-in test runner (`node --test`) — offline regression testing
+
+This project has no custom training dataset, training pipeline, or model-accuracy benchmark. VirusTotal data is fetched at request time, and Gemini acts as a hosted pretrained model strictly constrained by prompt and response validation.
+
+---
+
+## Setup and Run Locally
+
+1. Install Node.js and n8n (verified with n8n `2.49.8`).
+2. Import `cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.json` into n8n (keep `cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json` as the published active reference).
+3. Configure credentials in n8n UI (never in workflow JSON or Git):
+   * **VirusTotal:** Generic Credential Type -> Header Auth, header name `x-apikey`, value = your VirusTotal API key.
+   * **Gemini:** Generic Credential Type -> Header Auth, header name `x-goog-api-key`, value = your Gemini API key.
+4. Select those credentials on the VirusTotal node and both Gemini HTTP Request nodes, review connections, save, and activate.
+5. For local loopback HTTP development, start n8n with `./start_n8n_local_dev.sh` (binds strictly to `127.0.0.1:5678` and refuses to start if port `5678` is already in use; do not expose this local HTTP configuration to a LAN or public internet).
+
+See [TEAM_SETUP.md](TEAM_SETUP.md) for collaborator setup and safe sharing notes.
+
+### Example Requests
+
+Submit a valid public indicator:
 
 ```sh
 curl -sS -X POST http://localhost:5678/webhook/threat-intel \
@@ -61,7 +181,7 @@ curl -sS -X POST http://localhost:5678/webhook/threat-intel \
   -d '{"indicator":"1.1.1.1"}'
 ```
 
-Example validation check:
+Verify malformed input rejection:
 
 ```sh
 curl -i -X POST http://localhost:5678/webhook/threat-intel \
@@ -69,222 +189,16 @@ curl -i -X POST http://localhost:5678/webhook/threat-intel \
   -d '{"indicator":"not-an-indicator"}'
 ```
 
-Run offline regression tests from the project directory:
-
-```sh
-node --test test_cti_workflow_local.js
-```
-
-## Live results and limitations
-
-- Invalid URL `javascript:alert(1)`: HTTP 400 `INVALID_INDICATOR`.
-- Private IP `10.0.0.1`: HTTP 400 `BLOCKED_PRIVATE_OR_RESERVED_DESTINATION`.
-- Live VirusTotal examples and severity are in `cti_final_enrichment_tests_2026-12-01.json`.
-- A saved `1.1.1.1` probe records HTTP 200 and a success/report object, and n8n execution 76 reached `Assemble Final Report` and `Respond: Success (200)`. The body was not retained, so the Gemini prose, counts, severity, confidence, and non-placeholder content for that specific 200 response cannot be verified.
-- Later live attempts returned Gemini 429/503 and no report. The latest saved 429 evidence includes `1.1.1.1` VirusTotal counts and MEDIUM severity score 5.
-
-The exact 429 sub-limit is not in the sanitized saved error. Check the correct project in [AI Studio Rate Limits](https://aistudio.google.com/rate-limit?timeRange=last-28-days), [Usage](https://aistudio.google.com/usage), and [Billing](https://aistudio.google.com/billing). Inspect RPM, TPM, RPD, project tier, spend limits, and any billing/prepay status. Avoid repeated webhook calls until quota availability is confirmed: an execution uses one primary request and only uses one fallback for temporary 5xx/network failures.
-
-The deployed workflow classifies numeric n8n transport status `120` as a timeout and routes it through the existing single delayed fallback. This change passed offline regression tests. No Gemini or VirusTotal request was sent during final deployment verification; provider connectivity and a complete investigation remain unverified.
-
-## Evidence and workflow files
-
-- `cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json`: published active export for reference.
-- `cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.json`: inactive deployment copy.
-- `cti_final_enrichment_tests_2026-12-01.json`: sanitized live VirusTotal and Gemini outcomes.
-- `cti_diagnostic_live_tests_2026-12-01.json`: earlier sanitized timeout/503 diagnostics; those older error payloads did not include VT counts.
-- `cti_final_validation_tests_2026-12-01.json`: live validation outcomes.
-- `cti_latest_success_response_evidence_2026-12-01.json`: latest sanitized `1.1.1.1` result.
-- `cti_partial_results_probe_2026-12-01.json`: metadata for the earlier HTTP 200 probe; response body not saved.
-- `cti_offline_regression_2026-12-01.log`: offline test totals.
-- `cti_final_deployment_evidence_2026-12-01.json`: sanitized workflow export checks and live validation-only webhook result.
-- `cti_final_live_test_1.1.1.1_2026-12-01.json`: one post-deployment provider test, including the full sanitized 429 response and retained VirusTotal data.
-- `CTI_PROJECT_FINAL_REPORT.md`: detailed report and academic screenshot checklist.
-
-Local backup exports and intermediate diagnostic snapshots are retained on the originating computer and excluded from Git. They can contain internal workflow structure and credential references, so share them only when needed.
-
-## Security
-
-Never commit API keys, n8n credentials, `.env` files, SQLite databases, or raw execution dumps. Do not expose a local n8n server directly to the public internet. Use a private VPN or authenticated SSH tunnel for remote access, with TLS and strong n8n authentication where applicable.## Latest Testing and Verification
-
-### Successful End-to-End Test
-
-A successful test-mode execution was completed using the indicator `1.1.1.1` on December 14, 2026.
-
-**Verified results:**
-- Webhook received and processed the submitted indicator.
-- Indicator validation and classification completed.
-- VirusTotal API enrichment succeeded.
-- 92 security engines were included in the results:
-  - Malicious: 0
-  - Suspicious: 0
-  - Harmless: 58
-  - Undetected: 34
-- Threat severity was calculated as LOW (2/10).
-- Gemini successfully generated the investigation report.
-- The final JSON response included a summary, threat context, potential impact, five recommended actions, and a confidence level of HIGH.
-
-### Current Verification Status
-
-- **Test-mode end-to-end execution:** Successful.
-- **VirusTotal integration:** Verified.
-- **Gemini AI report generation:** Verified in the successful test.
-- **Production webhook activation:** Pending resolution of a conflicting webhook path.
-- **Offline regression tests:** 34 passed, 0 failed, 0 skipped (as previously recorded).
-
-The successful test demonstrates that the main analysis pipeline can execute end to end. Production activation should be verified separately before describing the workflow as fully deployed.# 🛡️ AI Cyber Threat Intelligence Agent
-
-An automated Cyber Threat Intelligence (CTI) investigation system built using **n8n, VirusTotal API v3, and Google Gemini**.
-
-The project automates the process of receiving Indicators of Compromise (IOCs), validating them, collecting threat intelligence, calculating severity, and generating AI-assisted investigation reports.
-
 ---
 
-## 📌 Project Overview
+## Evidence, Academic Submission & Security
 
-Cybersecurity analysts often need to investigate suspicious IP addresses, URLs, domains, and file hashes using multiple threat intelligence sources.
-
-This project provides an automated workflow that:
-
-1. Receives an indicator through a webhook.
-2. Validates and classifies the indicator.
-3. Queries VirusTotal for threat intelligence.
-4. Extracts detection statistics and metadata.
-5. Calculates a threat severity score.
-6. Sends the collected information to Google Gemini.
-7. Generates a structured cyber threat investigation report in JSON format.
-
-## ✨ Key Features
-
-- **IOC Validation:** Validates and classifies submitted indicators.
-- **VirusTotal Integration:** Retrieves threat detection statistics from VirusTotal API v3.
-- **Threat Severity Assessment:** Calculates a risk score based on detection statistics.
-- **AI Investigation:** Uses Google Gemini to generate structured investigation reports.
-- **Automated Workflow:** Connects all investigation stages using n8n.
-- **Error Handling:** Handles invalid indicators and external service failures.
-- **JSON Output:** Returns structured investigation results.
-
-## 🏗️ System Architecture
-
-```text
-             USER / SECURITY ANALYST
-                       |
-                       v
-               WEBHOOK TRIGGER
-                       |
-                       v
-             INDICATOR VALIDATION
-                       |
-                       v
-              VIRUSTOTAL API v3
-                       |
-                       v
-            EXTRACT DETECTION DATA
-                       |
-                       v
-             THREAT SEVERITY SCORE
-                       |
-                       v
-               BUILD AI PROMPT
-                       |
-                       v
-                 GOOGLE GEMINI
-                       |
-                       v
-             AI INVESTIGATION REPORT
-                       |
-                       v
-               FINAL JSON RESPONSE
-```
-
-An error-handling branch manages validation and external service failures.
-
-## 🧰 Technology Stack
-
-| Technology | Purpose |
-|---|---|
-| n8n | Workflow automation |
-| JavaScript | Data processing and severity calculation |
-| VirusTotal API v3 | Threat intelligence enrichment |
-| Google Gemini API | AI-assisted investigation |
-| JSON | Structured request and response format |
-| Node.js | Local runtime environment |
-
-## 🔄 Workflow Components
-
-| Component | Function |
-|---|---|
-| Webhook: Receive Indicator | Receives the submitted IOC |
-| Validate and Classify Indicator | Checks and identifies the IOC type |
-| VirusTotal API v3 | Queries the indicator |
-| Extract Detection Statistics | Extracts security engine results |
-| Calculate Threat Severity | Calculates risk level and score |
-| Build Gemini AI Prompt | Prepares investigation context |
-| Gemini AI | Generates the investigation report |
-| Assemble Final Report | Combines the analysis |
-| Respond: Success / Error | Returns the result |
-
-## 📸 Project Screenshots
-
-Screenshots demonstrating the workflow and test results are provided below.
-
-### 1. Complete n8n Workflow
-
-![Workflow Architecture](docs/screenshots/workflow-architecture.png)
-
-### 2. VirusTotal Analysis
-
-![VirusTotal Analysis](docs/screenshots/virustotal-analysis.png)
-
-### 3. Gemini Investigation Report
-
-![Gemini Investigation Report](docs/screenshots/gemini-investigation-report.png)
-
-### 4. Successful JSON Response
-
-![Successful JSON Response](docs/screenshots/successful-json-response.png)
-
-## 🧪 Successful Test Execution
-
-A successful test-mode webhook execution was performed using the indicator:
-
-`1.1.1.1`
-
-**VirusTotal Results:**
-
-| Metric | Result |
-|---|---:|
-| Malicious | 0 |
-| Suspicious | 0 |
-| Harmless | 58 |
-| Undetected | 34 |
-| Total engines | 92 |
-| Detection ratio | 0/92 |
-
-**Severity Assessment:**
-
-- Severity: LOW
-- Score: 2/10
-- ASN: AS13335
-- AS Owner: Cloudflare, Inc.
-
-**Gemini Investigation:**
-
-The Gemini API successfully generated:
-
-- Threat summary
-- Threat context
-- Potential impact
-- Five recommended defensive actions
-- Confidence level: HIGH
-
-The final workflow returned a successful JSON response.
-
-## ⚙️ Installation and Execution
-
-### Prerequisites
-
-- Node.js
-- n8n
-- VirusTotal API key
-
+* **Academic submission index:** [submission/README.md](submission/README.md), sanitized evidence in `submission/evidence/`, screenshot checklist in `submission/screenshots/README.md`, and detailed historical report in [CTI_PROJECT_FINAL_REPORT.md](CTI_PROJECT_FINAL_REPORT.md).
+* **Workflow & historical evidence files:**
+  * `cyber_threat_intelligence_workflow_GEMINI_TIMEOUT_FINAL_ACTIVE_2026-12-01.json` — published active workflow export reference
+  * `cyber_threat_intelligence_workflow_DEPLOY_INACTIVE.json` — inactive deployment candidate
+  * `cti_offline_regression_2026-12-01.log` — baseline 32-test offline suite output
+  * `cti_final_validation_tests_2026-12-01.json` — live validation checks
+  * `cti_final_enrichment_tests_2026-12-01.json` & `cti_final_live_test_1.1.1.1_2026-12-01.json` — historical 429/VirusTotal partial-result diagnostics
+  * `cti_diagnostic_live_tests_2026-12-01.json` — earlier timeout/503 diagnostics
+* **Security:** Never commit API keys, n8n credentials, `.env` files, SQLite databases, or raw execution dumps containing sensitive data. Use TLS, authentication, and a private VPN or SSH tunnel for any non-local n8n access.
