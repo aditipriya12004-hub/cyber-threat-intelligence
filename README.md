@@ -51,6 +51,8 @@ The curated submission index is [submission/README.md](submission/README.md). Th
 
 ## Run locally
 
+For local HTTP development, start the existing installation with `./start_n8n_local_dev.sh`. The launcher refuses to start if port 5678 is already occupied, binds only to `127.0.0.1`, and disables the Secure cookie attribute only for that process. This is suitable only for loopback development. Do not expose this HTTP instance to a LAN or the public internet; use HTTPS with secure cookies for remote access.
+
 Production endpoint when n8n runs on the same computer:
 
 ```sh
